@@ -102,6 +102,10 @@ function sendToRenderer(channel, data) {
     if (windows.length > 0) {
         windows[0].webContents.send(channel, data);
     }
+    // 手机提词页没有自己的键盘焦点：桌面上按滚动/翻页快捷键时，把同一条动作广播过去。
+    if (['scroll-response-up', 'scroll-response-down', 'navigate-previous-response', 'navigate-next-response'].includes(channel)) {
+        require('./teleprompter').broadcast(channel, data);
+    }
     if (currentProviderMode === 'subscription') {
         const phone = require('./teleprompter');
         if (channel === 'subscription-transcript') {

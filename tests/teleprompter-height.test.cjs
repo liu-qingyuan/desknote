@@ -36,15 +36,6 @@ test('the height is clamped, persisted, and applied to the stage root variable',
     assert.match(app, /dom\.heightPresets\.forEach\(button =>[\s\S]*?setDisplayHeight\(button\.dataset\.height\)/);
 });
 
-test('Cmd/Ctrl+Shift+ArrowUp/Down adjusts display height by a fixed step', () => {
-    assert.match(app, /const HEIGHT_KEY_STEP = 5/);
-    assert.match(app, /event\.metaKey \|\| event\.ctrlKey/);
-    assert.match(app, /event\.shiftKey/);
-    assert.match(app, /event\.key !== 'ArrowUp' && event\.key !== 'ArrowDown'/);
-    assert.match(app, /event\.key === 'ArrowUp' \? HEIGHT_KEY_STEP : -HEIGHT_KEY_STEP/);
-    assert.match(app, /setDisplayHeight\(state\.displayHeight \+ delta\)/);
-});
-
 test('the reduced stage keeps its own scroll area, scrollbar and touch scrolling inside the clipped height', () => {
     assert.match(css, /\.stage \{[^}]*bottom: auto;[^}]*height: var\(--stage-height, 100%\);[^}]*overflow: hidden;/s);
     assert.match(css, /\.feed \{[^}]*min-height: 0;[^}]*overflow-y: auto;[^}]*touch-action: pan-y;/s);

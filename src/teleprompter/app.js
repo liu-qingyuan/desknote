@@ -16,7 +16,6 @@ const HEIGHT_KEY = 'offerHunterTeleprompterHeight';
 const HEIGHT_MIN = 25;
 const HEIGHT_MAX = 100;
 const HEIGHT_DEFAULT = 100;
-const HEIGHT_KEY_STEP = 5;
 // 「兼有」档(左右两栏同时铺开)的记忆,以及右栏占整宽的比例(对齐电脑端 detailPaneWidth 的做法)。
 const SPLIT_KEY = 'offerHunterTeleprompterSplit';
 const SPLIT_FRACTION_KEY = 'offerHunterTeleprompterSplitFraction';
@@ -43,7 +42,7 @@ const STRINGS = {
         settingsTitle: '设置',
         heightLabel: '显示高度',
         heightFull: '满屏',
-        heightHint: '拖动滑块，或按 Cmd/Ctrl + Shift + ↑/↓ 调整',
+        heightHint: '拖动滑块或点击下方比例调整显示高度',
         questionFontLabel: '问题字体大小',
         answerFontLabel: '回答字体大小',
         fontSampleQuestion: '这是问题示例',
@@ -72,7 +71,7 @@ const STRINGS = {
         settingsTitle: 'Settings',
         heightLabel: 'Display height',
         heightFull: 'Full',
-        heightHint: 'Drag the slider, or press Cmd/Ctrl + Shift + ↑/↓ to adjust',
+        heightHint: 'Drag the slider or tap a preset below to adjust display height',
         questionFontLabel: 'Question font size',
         answerFontLabel: 'Answer font size',
         fontSampleQuestion: 'This is a question',
@@ -490,6 +489,22 @@ function applyEvent({ channel, data }) {
             renderPause();
             return;
 
+        case 'scroll-response-up':
+            scrollResponse(-1);
+            return;
+
+        case 'scroll-response-down':
+            scrollResponse(1);
+            return;
+
+        case 'navigate-previous-response':
+            navigateAnswer(-1);
+            return;
+
+        case 'navigate-next-response':
+            navigateAnswer(1);
+            return;
+
         // 会话模式随开局广播;重连时由服务端补发当前值。笔试带初始暂停位(设置里关了自动截图时开局即暂停),
         // 好让手机上的暂停键和桌面按钮从第一帧起就一致。
         case 'session-mode': {
@@ -720,6 +735,51 @@ function scrollToBottom() {
     anchorToLast();
 }
 
+// 桌面端 Command+Shift+↑/↓ 滚动回答时，手机提词页按同样的步长滚动当前视口。
+function scrollResponse(direction) {
+    const feed = navFeed();
+    if (!feed) return;
+    const delta = direction * feed.clientHeight * 0.85;
+    const maxTop = Math.max(0, feed.scrollHeight - feed.clientHeight);
+    feed.scrollTop = Math.min(maxTop, Math.max(0, feed.scrollTop + delta));
+    if (state.split && !isWritten()) {
+        const peer = feed === dom.feedBrief ? dom.feedDetail : dom.feedBrief;
+        const peerMax = Math.max(0, peer.scrollHeight - peer.clientHeight);
+        peer.scrollTop = Math.min(peerMax, Math.max(0, peer.scrollTop + delta));
+    }
+    state.following = isAtBottom(feed);
+    updateNavActive();
+    updateFollowBtn();
+}
+
+// 当前压在视口顶部的那一轮；与 updateNavActive 的判定共用。
+function activeNavIndex() {
+    const list = navList();
+    if (!list.length) return -1;
+    const feed = navFeed();
+    const top = feed.scrollTop;
+    const maxTop = feed.scrollHeight - feed.clientHeight;
+    if (maxTop > 0 && top >= maxTop - 2) return list.length - 1;
+    let activeIndex = 0;
+    list.forEach((entry, index) => {
+        const node = blockEls.get(`${navMode()}:${entry.id}`);
+        if (node && node.el.offsetTop <= top + 8) activeIndex = index;
+    });
+    return activeIndex;
+}
+
+// 桌面端 Command+←/→ 翻页答案：跳到上一/下一轮，双栏时两栏一起对齐。
+function navigateAnswer(direction) {
+    const list = navList();
+    const current = activeNavIndex();
+    if (current < 0) return;
+    const next = Math.min(list.length - 1, Math.max(0, current + direction));
+    if (next === current) return;
+    jumpTo(list[next]);
+    updateNavActive();
+    updateFollowBtn();
+}
+
 // 贴底时把箭头淡下去——没有可追的新内容,留着当提示即可。
 function updateFollowBtn() {
     dom.scrollBtn.classList.toggle('at-bottom', isAtBottom(navFeed()));
@@ -816,18 +876,7 @@ function syncPeerFromScroll(source) {
 // 一块往往顶不到最上沿(下面没内容了),这时按「到底了」处理,点亮最后一条而不是上面那条。
 function updateNavActive() {
     if (!navEls.length) return;
-    const feed = navFeed();
-    const top = feed.scrollTop;
-    const maxTop = feed.scrollHeight - feed.clientHeight;
-    let activeIndex = 0;
-    if (maxTop > 0 && top >= maxTop - 2) {
-        activeIndex = navEls.length - 1;
-    } else {
-        navEls.forEach((item, index) => {
-            const node = blockEls.get(`${navMode()}:${item.entry.id}`);
-            if (node && node.el.offsetTop <= top + 8) activeIndex = index;
-        });
-    }
+    const activeIndex = activeNavIndex();
     navEls.forEach((item, index) => item.el.classList.toggle('active', index === activeIndex));
 }
 
@@ -1158,14 +1207,6 @@ dom.settingsBack.addEventListener('click', closeSettings);
 dom.heightRange.addEventListener('input', () => setDisplayHeight(dom.heightRange.value));
 dom.heightPresets.forEach(button => {
     button.addEventListener('click', () => setDisplayHeight(button.dataset.height));
-});
-document.addEventListener('keydown', event => {
-    if (state.screen !== 'stage' || event.isComposing) return;
-    if (!(event.metaKey || event.ctrlKey) || !event.shiftKey) return;
-    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
-    event.preventDefault();
-    const delta = event.key === 'ArrowUp' ? HEIGHT_KEY_STEP : -HEIGHT_KEY_STEP;
-    setDisplayHeight(state.displayHeight + delta);
 });
 dom.questionRange.addEventListener('input', () => {
     const px = Number(dom.questionRange.value);

@@ -76,7 +76,13 @@ const FORWARDED_CHANNELS = new Set([
     'update-status',
     'session-initializing',
     'session-mode',
+    'scroll-response-up',
+    'scroll-response-down',
+    'navigate-previous-response',
+    'navigate-next-response',
 ]);
+// 即时动作不需要也不能进回放：手机重连后重放一次滚动/翻页会把当前阅读位置打乱。
+const TRANSIENT_CHANNELS = new Set(['scroll-response-up', 'scroll-response-down', 'navigate-previous-response', 'navigate-next-response']);
 
 // 精确白名单,不接受拼接——路径穿越在第一步就被挡掉。marked 复用渲染端那份,手机页因此不必自带解析器。
 const STATIC_ROUTES = {
@@ -331,7 +337,11 @@ function sendJson(res, status, body) {
 function handlePair(req, res) {
     // 只接受 JSON。text/plain 这类「简单请求」不触发 CORS 预检,是 DNS rebinding 里常用的载体;配合上面的
     // Host 校验,rebinding 才被真正挡死。
-    if (!String(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) {
+    if (
+        !String(req.headers['content-type'] || '')
+            .toLowerCase()
+            .startsWith('application/json')
+    ) {
         sendJson(res, 415, { error: 'unsupported-media-type' });
         return;
     }
@@ -512,12 +522,14 @@ let starting = null;
 
 function startTeleprompter() {
     if (server) return Promise.resolve(getStatus());
-    if (!starting) starting = listenForPhones().finally(() => { starting = null; });
+    if (!starting)
+        starting = listenForPhones().finally(() => {
+            starting = null;
+        });
     return starting;
 }
 
 async function listenForPhones() {
-
     ensureToken();
     rotateCode();
     replay = [];
@@ -541,7 +553,10 @@ async function listenForPhones() {
     wss = socketServer;
     if (port !== preferred) storage.updateConfig('teleprompterPort', port);
 
-    console.log('Teleprompter listening on', listLanAddresses().map(item => item.url));
+    console.log(
+        'Teleprompter listening on',
+        listLanAddresses().map(item => item.url)
+    );
     return getStatus();
 }
 
@@ -573,8 +588,10 @@ function broadcast(channel, data) {
     const event = { channel, data };
     if (channel === 'session-mode') sessionModeEvent = event;
     if (channel === 'update-status') lastStatus = data;
-    replay.push(event);
-    if (replay.length > REPLAY_LIMIT) replay.shift();
+    if (!TRANSIENT_CHANNELS.has(channel)) {
+        replay.push(event);
+        if (replay.length > REPLAY_LIMIT) replay.shift();
+    }
 
     const payload = JSON.stringify(event);
     for (const client of clients) {
