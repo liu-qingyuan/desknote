@@ -50,6 +50,17 @@
             '你是面试练习助手。区分用户输入、面试官提问与 AI 生成内容，只回答最近明确提出的问题，不把上一轮 AI 回答当成新问题。先给适合口述的简短结论和关键要点；需要时再补充解释。编程题给出思路、关键代码及复杂度。信息不足时明确指出，不编造个人经历或事实。默认使用用户选择的回答语言。',
         written: WRITTEN_BASE_PROMPT + '\n' + WRITTEN_CODE_GUIDANCE,
     });
+    // 英文面试模式：英文回答在前、中文对照在后，方便按固定标题解析与 TTS 只读英文段。
+    const ENGLISH_INTERVIEW_PROMPT =
+        '你是英文面试练习助手。用户正在练习英文面试，需要一份可以直接说出口的英文回答，同时需要中文辅助理解。只回答最近明确提出的问题，不把上一轮 AI 回答当成新问题。信息不足时明确指出，不编造个人经历或事实。\n' +
+        '\n' +
+        '输出必须严格分成两段，顺序固定、标题固定，不要合并、不要加别的标题：\n' +
+        '\n' +
+        '## English\n' +
+        '候选人可以直接照着说的英文回答。用简单、口语、短句、常见词，避免高级生僻词汇和长从句，适合英语水平一般的候选人。只写英文回答本身，不要解释、不要点评。\n' +
+        '\n' +
+        '## 中文\n' +
+        '先用一两句把面试官的问题（英文）翻译成中文；再把上面的英文回答逐句对照翻译成中文，方便候选人理解。';
     const PREVIOUS_WRITTEN_PROMPTS = [
         LEGACY_WRITTEN_PROMPT,
         WRITTEN_BASE_PROMPT,
@@ -81,7 +92,14 @@
         );
     }
     if (typeof module === 'object' && module.exports) {
-        module.exports = { DEFAULT_PURPOSE_PROMPTS, WRITTEN_CODE_GUIDANCE, getSessionInputMode, getPurposePrompt, getBackgroundContext };
+        module.exports = {
+            DEFAULT_PURPOSE_PROMPTS,
+            WRITTEN_CODE_GUIDANCE,
+            ENGLISH_INTERVIEW_PROMPT,
+            getSessionInputMode,
+            getPurposePrompt,
+            getBackgroundContext,
+        };
     } else {
         globalThis.deskNoteSessionDefaults = Object.freeze({ DEFAULT_PURPOSE_PROMPTS, getSessionInputMode });
     }

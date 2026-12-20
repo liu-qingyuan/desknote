@@ -139,6 +139,7 @@ function clearFollowTarget() {
     sessionMode = null;
     lastWrittenAnswer = null;
     if (typingFollow) typingFollow.setTarget(null);
+    require('./speech').stop?.();
 }
 
 function sendToRenderer(channel, data) {
@@ -150,10 +151,13 @@ function sendToRenderer(channel, data) {
     if (channel === 'subscription-response-stream' && data?.phase === 'complete' && typeof data.text === 'string') {
         if (sessionMode === 'written') lastWrittenAnswer = data.text;
         setFollowTarget(data.text);
+        // 英文面试模式：回答完成后朗读英文部分（中文部分不播、面试官问题不播）。
+        if (getPreferences().englishInterview === true && sessionMode !== 'written') require('./speech').speakAnswer(data.text);
     } else if (channel === 'session-mode') {
         sessionMode = data?.mode === 'written' ? 'written' : null;
         if (sessionMode !== 'written') lastWrittenAnswer = null;
         if (typingFollow) typingFollow.setTarget(null);
+        require('./speech').stop?.();
     }
     // 手机提词页没有自己的键盘焦点：桌面上按滚动/翻页快捷键时，把同一条动作广播过去。
     if (['scroll-response-up', 'scroll-response-down', 'navigate-previous-response', 'navigate-next-response'].includes(channel)) {

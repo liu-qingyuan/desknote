@@ -210,6 +210,7 @@ export class CustomizeView extends LocalizedElement {
         keybinds: { type: Object },
         googleSearchEnabled: { type: Boolean },
         codeFollow: { type: Boolean },
+        englishInterview: { type: Boolean },
         backgroundTransparency: { type: Number },
         fontSize: { type: Number },
         uiScale: { type: Number },
@@ -247,6 +248,7 @@ export class CustomizeView extends LocalizedElement {
         this.onLayoutModeChange = () => {};
         this.googleSearchEnabled = true;
         this.codeFollow = true;
+        this.englishInterview = false;
         this.isClearing = false;
         this.isRestoring = false;
         this.clearStatusMessage = '';
@@ -345,6 +347,7 @@ export class CustomizeView extends LocalizedElement {
             const [prefs, keybinds] = await Promise.all([desknote.storage.getPreferences(), desknote.storage.getKeybinds()]);
             this.googleSearchEnabled = prefs.googleSearchEnabled ?? true;
             this.codeFollow = prefs.codeFollow !== false;
+            this.englishInterview = prefs.englishInterview === true;
             this.backgroundTransparency = prefs.backgroundTransparency ?? 0.8;
             this.fontSize = Number.isFinite(Number(prefs.fontSize)) ? Number(prefs.fontSize) : 20;
             this.uiScale = window.deskNoteAppearance.normalizeUiScale(prefs.uiScale);
@@ -455,6 +458,7 @@ export class CustomizeView extends LocalizedElement {
             cancelAnswer: isMac ? 'Cmd+Shift+X' : 'Ctrl+Shift+X',
             restartApplication: isMac ? 'Cmd+Alt+R' : 'Ctrl+Alt+R',
             switchAnswerProvider: isMac ? 'Cmd+Shift+D' : 'Ctrl+Shift+D',
+            speakAnswer: isMac ? 'Cmd+Shift+S' : 'Ctrl+Shift+S',
         };
     }
 
@@ -478,6 +482,7 @@ export class CustomizeView extends LocalizedElement {
             { key: 'submitQuestionScreenshots', name: this.t('提交长题全部截图'), description: '' },
             { key: 'cancelAnswer', name: this.t('中断当前回答'), description: '' },
             { key: 'switchAnswerProvider', name: this.t('切换回答 API（DeepSeek / Claude）'), description: '' },
+            { key: 'speakAnswer', name: this.t('重播英文回答'), description: '' },
             { key: 'toggleSessionHistory', name: this.t('当前会话历史'), description: '' },
             { key: 'resumeLatest', name: this.t('回到最新并自动跟随'), description: '' },
             { key: 'scrollInputsUp', name: this.t('输入记录向上翻页'), description: '' },
@@ -942,6 +947,13 @@ export class CustomizeView extends LocalizedElement {
         e.target.checked = this.codeFollow;
     }
 
+    async handleEnglishInterviewChange(e) {
+        const value = e.target.checked;
+        const result = await desknote.storage.updatePreference('englishInterview', value);
+        this.englishInterview = result.success ? value : !value;
+        e.target.checked = this.englishInterview;
+    }
+
     async refreshDisplays() {
         try {
             const result = await window.deskNoteApp.getDisplays();
@@ -1067,6 +1079,16 @@ export class CustomizeView extends LocalizedElement {
                         ${this.t('Saved automatically. Interface language changes immediately; answer, speech and input settings apply to the next session.')}
                     </p>
                 </div>
+                <label class="toggle-row"
+                    ><input
+                        id="englishInterview"
+                        class="toggle-input"
+                        type="checkbox"
+                        .checked=${this.englishInterview}
+                        @change=${this.handleEnglishInterviewChange}
+                    />
+                    ${this.t('英文面试模式')}</label
+                >
             </section>
         `;
     }

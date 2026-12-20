@@ -77,6 +77,7 @@ async function initializeLocal(profile = 'interview', isCurrent = () => true, se
                       resumeSessionId,
                       asrEnabled: prefs.sessionPurpose !== 'written',
                       sessionPurpose: prefs.sessionPurpose || 'interview',
+                      englishInterview: prefs.englishInterview === true,
                       interviewPrompt: prefs.interviewPrompt,
                       writtenPrompt: prefs.writtenPrompt,
                       personalBackground: prefs.personalBackground,

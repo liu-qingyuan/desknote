@@ -59,6 +59,8 @@ const DEFAULT_PREFERENCES = {
     writtenThinking: true,
     // Code input follow (ticket #5): auto-highlight the answer's current code line as the user types.
     codeFollow: true,
+    // 英文面试模式：回答分中英两段，TTS 只播英文部分。
+    englishInterview: false,
     answerContextTurns: 3,
     knowledgeDir: '',
 
