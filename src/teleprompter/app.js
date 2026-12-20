@@ -9,6 +9,14 @@ const ANSWER_FONT_KEY = 'offerHunterTeleprompterAnswerFont';
 const LEGACY_FONT_KEY = 'offerHunterTeleprompterFontSize';
 // 默认取滑块最小档:提词时字号小一点,一屏能多放几轮,需要更大再自己调。
 const DEFAULT_FONT = 12;
+const FONT_MIN = 8;
+const FONT_MAX = 32;
+// 显示区域高度（视口百分比）。下限 25% 对应四分之一屏，默认铺满整屏。
+const HEIGHT_KEY = 'offerHunterTeleprompterHeight';
+const HEIGHT_MIN = 25;
+const HEIGHT_MAX = 100;
+const HEIGHT_DEFAULT = 100;
+const HEIGHT_KEY_STEP = 5;
 // 「兼有」档(左右两栏同时铺开)的记忆,以及右栏占整宽的比例(对齐电脑端 detailPaneWidth 的做法)。
 const SPLIT_KEY = 'offerHunterTeleprompterSplit';
 const SPLIT_FRACTION_KEY = 'offerHunterTeleprompterSplitFraction';
@@ -33,6 +41,9 @@ const STRINGS = {
         detailError: '（详细回答生成失败）',
         qLabel: '问',
         settingsTitle: '设置',
+        heightLabel: '显示高度',
+        heightFull: '满屏',
+        heightHint: '拖动滑块，或按 Cmd/Ctrl + Shift + ↑/↓ 调整',
         questionFontLabel: '问题字体大小',
         answerFontLabel: '回答字体大小',
         fontSampleQuestion: '这是问题示例',
@@ -59,6 +70,9 @@ const STRINGS = {
         detailError: '(detailed answer failed)',
         qLabel: 'Q',
         settingsTitle: 'Settings',
+        heightLabel: 'Display height',
+        heightFull: 'Full',
+        heightHint: 'Drag the slider, or press Cmd/Ctrl + Shift + ↑/↓ to adjust',
         questionFontLabel: 'Question font size',
         answerFontLabel: 'Answer font size',
         fontSampleQuestion: 'This is a question',
@@ -70,7 +84,12 @@ const STRINGS = {
     },
 };
 
-const langFromLocale = code => (String(code || '').toLowerCase().startsWith('zh') ? 'zh' : 'en');
+const langFromLocale = code =>
+    String(code || '')
+        .toLowerCase()
+        .startsWith('zh')
+        ? 'zh'
+        : 'en';
 let lang = langFromLocale(navigator.language);
 let S = STRINGS[lang];
 
@@ -85,6 +104,7 @@ const state = {
     paused: false,
     // 是否「兼有」:左右两栏同时铺开。由顶栏三档滑块的第三档控制;单栏时看精要还是详细由 answerMode 决定。
     split: readSplit(),
+    displayHeight: readDisplayHeight(),
     authed: false,
     token: readToken(),
     briefs: [],
@@ -118,6 +138,9 @@ const dom = {
     modeBoth: document.getElementById('modeBoth'),
     settingsBtn: document.getElementById('settingsBtn'),
     settingsBack: document.getElementById('settingsBack'),
+    heightRange: document.getElementById('heightRange'),
+    heightValue: document.getElementById('heightValue'),
+    heightPresets: [...document.querySelectorAll('.height-preset')],
     questionRange: document.getElementById('questionRange'),
     questionValue: document.getElementById('questionValue'),
     answerRange: document.getElementById('answerRange'),
@@ -131,11 +154,7 @@ const dom = {
 
 const isWritten = () => state.sessionMode === 'written';
 
-const esc = value =>
-    String(value ?? '').replace(
-        /[&<>"]/g,
-        char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[char]
-    );
+const esc = value => String(value ?? '').replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[char]);
 
 function readToken() {
     try {
@@ -737,7 +756,9 @@ const NAV_DASH_HEIGHT = 3;
 
 function layoutNav() {
     if (navEls.length === 0) return;
-    const span = Math.round(window.innerHeight / 3);
+    // 显示区域可缩到 1/4 屏，导航高度也要跟着实际滚动区走，不能再按整个窗口高度算。
+    const host = navFeed();
+    const span = Math.round((host.clientHeight || window.innerHeight) / 3);
     const natural = navEls.length * NAV_DASH_HEIGHT + (navEls.length - 1) * NAV_FIXED_GAP;
     dom.nav.style.height = `${Math.min(natural, span)}px`;
 }
@@ -872,10 +893,16 @@ async function keepAwake() {
 
 // 两个字号各存 localStorage 并分别写进 :root 的 --q-font-size / --a-font-size,问题读前者、回答读后者,
 // 互不影响。
+function clampFont(px) {
+    return Math.min(FONT_MAX, Math.max(FONT_MIN, Math.round(Number(px))));
+}
+
 function readStoredFont(key) {
     try {
-        const value = Number(localStorage.getItem(key));
-        return value > 0 ? value : null;
+        const raw = localStorage.getItem(key);
+        if (raw === null || raw === '') return null;
+        const value = Number(raw);
+        return Number.isFinite(value) && value > 0 ? clampFont(value) : null;
     } catch {
         return null;
     }
@@ -891,13 +918,64 @@ function readInitialFonts() {
 }
 
 function applyQuestionFont(px) {
-    document.documentElement.style.setProperty('--q-font-size', `${px}px`);
-    dom.questionValue.textContent = `${px}px`;
+    const value = clampFont(px);
+    document.documentElement.style.setProperty('--q-font-size', `${value}px`);
+    dom.questionValue.textContent = `${value}px`;
 }
 
 function applyAnswerFont(px) {
-    document.documentElement.style.setProperty('--a-font-size', `${px}px`);
-    dom.answerValue.textContent = `${px}px`;
+    const value = clampFont(px);
+    document.documentElement.style.setProperty('--a-font-size', `${value}px`);
+    dom.answerValue.textContent = `${value}px`;
+}
+
+function clampHeight(percent) {
+    const value = Number(percent);
+    return Number.isFinite(value) ? Math.min(HEIGHT_MAX, Math.max(HEIGHT_MIN, Math.round(value))) : HEIGHT_DEFAULT;
+}
+
+function readDisplayHeight() {
+    try {
+        const raw = localStorage.getItem(HEIGHT_KEY);
+        if (raw === null || raw === '') return HEIGHT_DEFAULT;
+        return clampHeight(Number(raw));
+    } catch {
+        return HEIGHT_DEFAULT;
+    }
+}
+
+function applyDisplayHeight(percent) {
+    const value = clampHeight(percent);
+    state.displayHeight = value;
+    document.documentElement.style.setProperty('--stage-height', `${value}%`);
+    dom.heightRange.value = String(value);
+    dom.heightValue.textContent = formatHeight(value);
+    dom.heightPresets.forEach(button => {
+        const active = Number(button.dataset.height) === value;
+        button.classList.toggle('active', active);
+        button.setAttribute('aria-pressed', String(active));
+    });
+    requestAnimationFrame(() => {
+        layoutNav();
+        if (state.screen === 'stage' && state.following) anchorToLast();
+        updateFollowBtn();
+    });
+}
+
+function formatHeight(percent) {
+    const fractions = { 25: '1/4', 33: '1/3', 50: '1/2' };
+    const fraction = fractions[percent] || (percent === HEIGHT_MAX ? S.heightFull : '');
+    return fraction ? `${percent}% · ${fraction}` : `${percent}%`;
+}
+
+function setDisplayHeight(percent) {
+    const value = clampHeight(percent);
+    applyDisplayHeight(value);
+    try {
+        localStorage.setItem(HEIGHT_KEY, String(value));
+    } catch {
+        // 隐私模式下写不进去:本次仍生效,刷新后回默认。
+    }
 }
 
 function saveFont(key, px) {
@@ -1077,6 +1155,18 @@ dom.cacheBtn.addEventListener('click', () => sendCommand('screenshot-to-cache'))
 
 dom.settingsBtn.addEventListener('click', openSettings);
 dom.settingsBack.addEventListener('click', closeSettings);
+dom.heightRange.addEventListener('input', () => setDisplayHeight(dom.heightRange.value));
+dom.heightPresets.forEach(button => {
+    button.addEventListener('click', () => setDisplayHeight(button.dataset.height));
+});
+document.addEventListener('keydown', event => {
+    if (state.screen !== 'stage' || event.isComposing) return;
+    if (!(event.metaKey || event.ctrlKey) || !event.shiftKey) return;
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+    event.preventDefault();
+    const delta = event.key === 'ArrowUp' ? HEIGHT_KEY_STEP : -HEIGHT_KEY_STEP;
+    setDisplayHeight(state.displayHeight + delta);
+});
 dom.questionRange.addEventListener('input', () => {
     const px = Number(dom.questionRange.value);
     applyQuestionFont(px);
@@ -1105,6 +1195,7 @@ dom.questionRange.value = String(initialFonts.question);
 dom.answerRange.value = String(initialFonts.answer);
 applyQuestionFont(initialFonts.question);
 applyAnswerFont(initialFonts.answer);
+applyDisplayHeight(state.displayHeight);
 
 paneFraction = readFraction();
 applySplit(state.split);
