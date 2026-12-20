@@ -426,6 +426,17 @@ export class AssistantView extends LocalizedElement {
         const utterance = new SpeechSynthesisUtterance(word);
         utterance.lang = 'en-US';
         utterance.rate = 0.95;
+        // 不指定 voice 时 Chromium 可能挑到奇怪的音色（novelty 的 Albert、或非英文的默认 Daniel）：
+        // 显式挑一个内置英文语音，和整段朗读用的 Samantha 保持一致。
+        const voices = window.speechSynthesis.getVoices?.() || [];
+        const preferred = ['Samantha', 'Sandy', 'Shelley', 'Flo', 'Karen', 'Daniel'];
+        for (const name of preferred) {
+            const voice = voices.find(item => item.name.startsWith(name) && /^en-/.test(item.lang));
+            if (voice) {
+                utterance.voice = voice;
+                break;
+            }
+        }
         window.speechSynthesis.cancel();
         window.speechSynthesis.speak(utterance);
     }
