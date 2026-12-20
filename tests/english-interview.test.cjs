@@ -195,6 +195,8 @@ test('session-purpose exports ENGLISH_INTERVIEW_PROMPT with the fixed two-sectio
     assert.match(sp.ENGLISH_INTERVIEW_PROMPT, /简单/);
     assert.match(sp.ENGLISH_INTERVIEW_PROMPT, /翻译/);
     assert.match(sp.ENGLISH_INTERVIEW_PROMPT, /不编造/);
+    assert.match(sp.ENGLISH_INTERVIEW_PROMPT, /大意/);
+    assert.match(sp.ENGLISH_INTERVIEW_PROMPT, /不要逐句或逐字翻译/);
 });
 
 test('subscription.js switches to the interview prompt and drops own-voice system transcripts', () => {

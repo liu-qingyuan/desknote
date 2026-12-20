@@ -5,7 +5,8 @@ module.exports = function setupMediaPermissionHandlers({ ipcMain, mainWindow, st
         if (!trusted(event)) return { readyToStart: false, error: '无权读取权限状态。' };
         const prefs = storage.getPreferences();
         const mode = require('./session-purpose').getSessionInputMode(prefs);
-        const microphoneRequired = mode === 'mic_only' || mode === 'both';
+        const micDisabled = prefs.microphoneDeviceId === 'none';
+        const microphoneRequired = mode === 'mic_only' || (mode === 'both' && !micDisabled);
         const screenRequired = ['speaker_only', 'both', 'screenshots_only'].includes(mode);
         const status = type => {
             if (platform !== 'darwin') return 'not-checked';

@@ -261,7 +261,10 @@ test('subscription: both + micDisabled enables only the system cloud ASR client'
 test('subscription: both without micDisabled enables both cloud ASR clients', async () => {
     const f = subscriptionFixture();
     await f.api.initializeLocalSession(cloudOptions(false), null, 'interview', '');
-    assert.deepEqual(f.created.map(config => config.maxSentenceSilenceMs).sort((a, b) => a - b), [800, 1200]);
+    assert.deepEqual(
+        f.created.map(config => config.maxSentenceSilenceMs).sort((a, b) => a - b),
+        [800, 1200]
+    );
     f.api.closeLocalSession();
 });
 
@@ -342,4 +345,55 @@ test('DesknoteApp loads hideCandidateTranscript and passes it to the assistant v
     assert.match(source, /_hideCandidateTranscript: \{ state: true \}/);
     assert.match(source, /this\._hideCandidateTranscript = prefs\.hideCandidateTranscript === true;/);
     assert.match(source, /\.hideCandidateTranscript=\$\{this\._hideCandidateTranscript\}/);
+});
+
+// ---- permission preflight: microphone "none" relaxes the microphone requirement ---------------
+
+function preflightFixture({ mode, microphoneDeviceId } = {}) {
+    const setup = require('../src/utils/media-permissions');
+    const handlers = new Map();
+    const webContents = {};
+    const statuses = { microphone: 'denied', screen: 'denied' };
+    setup({
+        ipcMain: { handle: (channel, fn) => handlers.set(channel, fn) },
+        mainWindow: { webContents },
+        storage: {
+            getPreferences: () => ({ providerMode: 'subscription', subscriptionAudioMode: mode, microphoneDeviceId }),
+        },
+        systemPreferences: { getMediaAccessStatus: type => statuses[type] },
+        shell: { openExternal: async () => {} },
+        platform: 'darwin',
+        systemVersion: '27.0.1',
+    });
+    return {
+        get: () => handlers.get('media-permissions')({ sender: webContents }),
+        grant: type => {
+            statuses[type] = 'granted';
+        },
+    };
+}
+
+test("preflight: both + microphoneDeviceId 'none' needs no microphone and is ready with screen alone", () => {
+    const f = preflightFixture({ mode: 'both', microphoneDeviceId: 'none' });
+    f.grant('screen');
+    const state = f.get();
+    assert.equal(state.microphoneRequired, false);
+    assert.equal(state.screenRequired, true);
+    assert.equal(state.readyToStart, true);
+});
+
+test('preflight: both + default device still requires the microphone', () => {
+    const f = preflightFixture({ mode: 'both' });
+    f.grant('screen');
+    const state = f.get();
+    assert.equal(state.microphoneRequired, true);
+    assert.equal(state.readyToStart, false);
+});
+
+test("preflight: mic_only + microphoneDeviceId 'none' still requires the microphone", () => {
+    const f = preflightFixture({ mode: 'mic_only', microphoneDeviceId: 'none' });
+    const state = f.get();
+    assert.equal(state.microphoneRequired, true);
+    assert.equal(state.screenRequired, false);
+    assert.equal(state.readyToStart, false);
 });
