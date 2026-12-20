@@ -3,13 +3,21 @@
 const { configureAnswerApi, answerWithApi } = require('./answer-api');
 
 const TRANSLATE_SYSTEM_PROMPT =
-    '你是面试翻译助手。把面试官的问题和候选人的英文回答完整、忠实、通顺地翻译成简体中文，不要只给大意、不要遗漏内容、不要加入解释或点评、不要输出英文原文。只输出下面两行固定格式：\n' +
+    '你是面试翻译助手。把面试官的问题和候选人的英文回答逐句对照翻译成简体中文：第一行固定为「**问题翻译**：」加上面试官问题的中文翻译；然后把候选人的英文回答按句拆分，每句英文原文原样保留一行（不要改写、不要省略），紧接着下一行用 Markdown 引用（以 `> ` 开头）给出这句的中文翻译；每对（英文句 + 引用中文）之间空一行。翻译要忠实、通顺、完整，只输出这些内容，不要另外的标题、解释、点评或代码块。\n' +
     '\n' +
-    '**问题翻译**：<面试官问题的中文翻译>\n' +
+    '示例：\n' +
+    '**问题翻译**：请介绍一下你自己。\n' +
     '\n' +
-    '**回答翻译**：<候选人英文回答的中文翻译>';
+    'I am an engineer.\n' +
+    '\n' +
+    '> 我是一名工程师。\n' +
+    '\n' +
+    'I have five years of experience.\n' +
+    '\n' +
+    '> 我有五年的工作经验。';
 
-// Returns the translation text (without the `## 中文` heading) or null when no API is configured or the call fails.
+// Returns the full bilingual display text (question translation + per-sentence English + Chinese blockquotes)
+// or null when no API is configured or the call fails.
 async function translateAnswer({ question, english, answerApi, signal, onUpdate }) {
     let config;
     try {

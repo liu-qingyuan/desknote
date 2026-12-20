@@ -1,7 +1,8 @@
 'use strict';
 
-// Focused checks for the English-interview mode (preference `englishInterview`): a two-section
-// answer format (English + Chinese) produced by a two-step translation flow.
+// Focused checks for the English-interview mode (preference `englishInterview`): a per-sentence
+// bilingual answer (each English sentence followed by its Chinese blockquote) produced by a
+// two-step translation flow.
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -137,15 +138,15 @@ function loadEnglishTranslate({ configure, answer } = {}) {
     return { translateAnswer: module.exports.translateAnswer, calls };
 }
 
-test('translateAnswer asks for a full two-line translation, passes question + english, and streams updates', async () => {
+test('translateAnswer asks for per-sentence bilingual output, passes question + english, and streams updates', async () => {
     const updates = [];
     const signal = {};
     const answerApi = { provider: 'deepseek', baseUrl: 'https://x.example', apiKey: 'k', model: 'm' };
     const { translateAnswer, calls } = loadEnglishTranslate({
         answer: async (config, messages, image, sig, onUpdate) => {
-            onUpdate?.('部分译文');
             onUpdate?.('**问题翻译**：请介绍自己。');
-            return '**问题翻译**：请介绍自己。\n\n**回答翻译**：我是一名工程师。';
+            onUpdate?.('I am an engineer.');
+            return '**问题翻译**：请介绍自己。\n\nI am an engineer.\n\n> 我是一名工程师。';
         },
     });
     const result = await translateAnswer({
@@ -155,8 +156,8 @@ test('translateAnswer asks for a full two-line translation, passes question + en
         signal,
         onUpdate: partial => updates.push(partial),
     });
-    assert.equal(result, '**问题翻译**：请介绍自己。\n\n**回答翻译**：我是一名工程师。');
-    assert.deepEqual(updates, ['部分译文', '**问题翻译**：请介绍自己。']);
+    assert.equal(result, '**问题翻译**：请介绍自己。\n\nI am an engineer.\n\n> 我是一名工程师。');
+    assert.deepEqual(updates, ['**问题翻译**：请介绍自己。', 'I am an engineer.']);
 
     const configureArgs = calls.find(([kind]) => kind === 'configure').slice(1);
     assert.equal(configureArgs.length, 1);
@@ -176,8 +177,11 @@ test('translateAnswer asks for a full two-line translation, passes question + en
     assert.equal(messages.length, 2);
     assert.equal(messages[0].role, 'system');
     assert.match(messages[0].content, /\*\*问题翻译\*\*/);
-    assert.match(messages[0].content, /\*\*回答翻译\*\*/);
-    assert.match(messages[0].content, /完整、忠实、通顺/);
+    assert.match(messages[0].content, /> /);
+    assert.match(messages[0].content, /逐句/);
+    assert.match(messages[0].content, /原样保留/);
+    assert.match(messages[0].content, /忠实/);
+    assert.doesNotMatch(messages[0].content, /\*\*回答翻译\*\*/);
     assert.equal(messages[1].role, 'user');
     assert.match(messages[1].content, /Tell me about yourself\./);
     assert.match(messages[1].content, /I am an engineer\./);
@@ -210,7 +214,7 @@ test('translateAnswer returns null when configure fails or no API is configured 
 
 // ── subscription.answer 英文面试分支 ──
 
-function loadSubscriptionAnswer({ translation = '**问题翻译**：请介绍自己。\n\n**回答翻译**：我是一名工程师。', fail = false } = {}) {
+function loadSubscriptionAnswer({ translation = '**问题翻译**：请介绍自己。\n\nI am an engineer.\n\n> 我是一名工程师。', fail = false } = {}) {
     const events = [];
     const translateCalls = [];
     const answerApi = { provider: 'deepseek', baseUrl: 'https://x.example', apiKey: 'k', model: 'm' };
@@ -262,7 +266,7 @@ function loadSubscriptionAnswer({ translation = '**问题翻译**：请介绍自
     return { api: context.module.exports, events, translateCalls, answerApi };
 }
 
-test('subscription.answer appends the translation to the complete frame after the English section', async () => {
+test('subscription.answer replaces the English section with the per-sentence bilingual text in the complete frame', async () => {
     const f = loadSubscriptionAnswer();
     await f.api.initializeLocalSession({ englishInterview: true, asrLanguage: 'auto' }, null, 'interview', '');
     const result = await f.api.sendLocalText('Tell me about yourself.');
@@ -273,8 +277,8 @@ test('subscription.answer appends the translation to the complete frame after th
     assert.deepEqual(f.translateCalls[0].answerApi, f.answerApi);
 
     const complete = f.events.find(([event, payload]) => event === 'subscription-response-stream' && payload.phase === 'complete');
-    assert.equal(complete[1].text, '## English\nI am an engineer.\n\n## 中文\n\n**问题翻译**：请介绍自己。\n\n**回答翻译**：我是一名工程师。');
-    // 英文段先行、译文流式追加在同一回答下方。
+    assert.equal(complete[1].text, '**问题翻译**：请介绍自己。\n\nI am an engineer.\n\n> 我是一名工程师。');
+    // 英文段先行，随后逐句对照译文流式替换为最终回答。
     assert.ok(
         f.events.some(
             ([event, payload]) =>
@@ -284,9 +288,7 @@ test('subscription.answer appends the translation to the complete frame after th
     assert.ok(
         f.events.some(
             ([event, payload]) =>
-                event === 'subscription-response-stream' &&
-                payload.phase === 'partial' &&
-                payload.text === '## English\nI am an engineer.\n\n## 中文\n\n**问题翻译**：请介绍自己。'
+                event === 'subscription-response-stream' && payload.phase === 'partial' && payload.text === '**问题翻译**：请介绍自己。'
         )
     );
     f.api.closeLocalSession();

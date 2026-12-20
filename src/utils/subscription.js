@@ -257,10 +257,10 @@ async function answer(current, { mark, publish, signal }, text, image, source = 
                 english: result,
                 answerApi: current.answerApi,
                 signal,
-                onUpdate: partial => publish('partial', { text: result + '\n\n## 中文\n\n' + partial, context }),
+                onUpdate: partial => publish('partial', { text: partial, context }),
             })
             .catch(() => null);
-        if (translation) finalText = result + '\n\n## 中文\n\n' + translation;
+        if (translation) finalText = translation;
     }
     const saved = saveConversationTurn(text, finalText, source, Array.isArray(image) ? image : image ? [image] : []);
     if (saved.turn.images) Object.assign(context, { sessionId: saved.sessionId, images: saved.turn.images });
