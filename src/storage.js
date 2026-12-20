@@ -61,6 +61,8 @@ const DEFAULT_PREFERENCES = {
     codeFollow: true,
     // 英文面试模式：回答分中英两段，TTS 只播英文部分。
     englishInterview: false,
+    // 隐藏我自己的转写：识别仍在后台跑、仍作上下文，只是不显示 source 为 mic 的转写气泡。
+    hideCandidateTranscript: false,
     answerContextTurns: 3,
     knowledgeDir: '',
 

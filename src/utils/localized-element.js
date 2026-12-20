@@ -144,6 +144,8 @@ const chinese = {
     '代码跟随（笔试）': '代码跟随（笔试）',
     英文面试模式: '英文面试模式',
     重播英文回答: '重播英文回答',
+    不用麦克风: '不用麦克风',
+    隐藏我自己的转写: '隐藏我自己的转写',
     '按声音来源标记，不是声纹识人；同一麦克风录到两个人时无法自动区分。自测请选麦克风，双方通话建议戴耳机。':
         '按声音来源标记，不是声纹识人；同一麦克风录到两个人时无法自动区分。自测请选麦克风，双方通话建议戴耳机。',
     '说完停顿约 1 秒会自动提交；一直有背景声时可手动提交。电平不动请检查音源和麦克风权限。':
@@ -340,6 +342,8 @@ const english = {
     '代码跟随（笔试）': 'Code follow (written test)',
     英文面试模式: 'English interview mode',
     重播英文回答: 'Replay English answer',
+    不用麦克风: 'Do not use microphone',
+    隐藏我自己的转写: 'Hide my own transcript',
     简洁模式: 'Simple mode',
     专业模式: 'Professional mode',
     '截图列表显示缩略图（关闭时显示“图片一、图片二”文字）': 'Show screenshot thumbnails in the list (off: text labels "Image 1, Image 2")',

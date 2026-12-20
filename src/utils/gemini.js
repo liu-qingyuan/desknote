@@ -1319,6 +1319,7 @@ function setupGeminiIpcHandlers(geminiSessionRef, ipcMain = electronIpcMain) {
                 asrExecutable: windows ? prefs.windowsQwenExecutable : prefs.voxtAsrExecutable,
                 codexExecutable: prefs.codexExecutable || undefined,
                 inputMode: prefs.subscriptionAudioMode,
+                micDisabled: prefs.microphoneDeviceId === 'none',
                 answerMode,
                 answerContextTurns: prefs.answerContextTurns,
                 knowledgeContext:

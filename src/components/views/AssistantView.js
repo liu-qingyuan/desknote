@@ -300,6 +300,7 @@ export class AssistantView extends LocalizedElement {
         inputMode: { type: String },
         answerLanguage: { type: String },
         asrLanguage: { type: String },
+        hideCandidateTranscript: { type: Boolean },
         isSubmittingSpeech: { state: true },
         currentResponseIndex: { type: Number },
         selectedProfile: { type: String },
@@ -364,6 +365,7 @@ export class AssistantView extends LocalizedElement {
         this.questionScreenshots = [];
         // Preference questionThumbnails: false lists captured screenshots as '图片一…' text chips, true as image thumbnails.
         this.showQuestionThumbnails = false;
+        this.hideCandidateTranscript = false;
         this.interfaceMode = 'professional';
         this.questionCaptureMode = 'single';
         this.questionShortcutStatus = {};
@@ -1285,6 +1287,7 @@ export class AssistantView extends LocalizedElement {
                 ${this.t('笔试模式：未开启语音输入，请截图解题。')}
             </section>`;
         const hasSystem = ['both', 'speaker_only'].includes(this.inputMode);
+        const visibleTranscripts = this.hideCandidateTranscript ? this.transcripts.filter(item => item.source !== 'mic') : this.transcripts;
         return html`<section
             id="speechPanel"
             style="padding:8px 16px;color:var(--text-primary);border-bottom:1px solid var(--border-color);flex-shrink:0;max-height:calc(40vh / var(--ui-zoom, 1));overflow:auto"
@@ -1294,8 +1297,8 @@ export class AssistantView extends LocalizedElement {
             </div>
             <div id="chatTranscript" class="source-messages" @scroll=${this.handleInputScroll}>
                 ${
-                    this.transcripts.length
-                        ? this.transcripts.map(item =>
+                    visibleTranscripts.length
+                        ? visibleTranscripts.map(item =>
                               item.source === 'system'
                                   ? html`<div class="chat-row interviewer">
                                         <div class="chat-name">${this.t('面试官')}</div>

@@ -17,6 +17,8 @@ const segments = new Map();
 let cloudSpeech = null;
 let inputMode = null;
 let englishInterview = false;
+// 会话开始时快照：设置页选「不用麦克风」时置真，云端实时识别在 both 模式下只开系统声音那一路。
+let micDisabled = false;
 const requests = new Map();
 
 async function initializeLocalSession(options, unused, profile, customPrompt) {
@@ -29,6 +31,7 @@ async function initializeLocalSession(options, unused, profile, customPrompt) {
     });
     engine = current;
     inputMode = options?.inputMode;
+    micDisabled = options?.micDisabled === true;
     sessionRun = options?.sessionRun ?? null;
     const answerLanguage = typeof options?.answerLanguage === 'string' && options.answerLanguage ? options.answerLanguage : 'cmn-CN';
     const languageName =
@@ -103,6 +106,7 @@ function closeLocalSession() {
     cloud?.close();
     inputMode = null;
     englishInterview = false;
+    micDisabled = false;
     engine?.stop();
     engine = null;
     sessionRun = null;
@@ -364,7 +368,11 @@ function startCloudSpeech(current, { speechSettings: settings, inputMode }) {
     const clients = new Map();
     let closed = false;
     const active = () => !closed && engine === current;
-    const sources = { both: ['mic', 'system'], mic_only: ['mic'], speaker_only: ['system'] };
+    const sources = {
+        both: micDisabled ? ['system'] : ['mic', 'system'],
+        mic_only: ['mic'],
+        speaker_only: ['system'],
+    };
     for (const source of sources[inputMode] || []) {
         clients.set(
             source,

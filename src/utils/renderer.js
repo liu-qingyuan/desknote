@@ -133,6 +133,9 @@ async function startCapture(screenshotIntervalSeconds = 5, imageQuality = 'mediu
     // Refresh preferences cache
     await loadPreferencesCache();
     const audioMode = getSessionInputMode(preferencesCache);
+    // 麦克风是候选人自己那一路：只有「明确不用麦克风」才关掉它。mic_only 选 none 时退回默认设备继续采
+    // （否则整场没输入）；both 选 none 时才真的不采麦克风、也不起麦克风识别。
+    const shouldCaptureMic = audioMode === 'mic_only' || (audioMode === 'both' && preferencesCache.microphoneDeviceId !== 'none');
     if (audioMode === 'screenshots_only') {
         desknote.setStatus('笔试模式：未开启语音输入，请截图解题。');
         return true;
@@ -167,7 +170,7 @@ async function startCapture(screenshotIntervalSeconds = 5, imageQuality = 'mediu
 
             console.log('macOS screen capture started');
 
-            if (audioMode === 'mic_only' || audioMode === 'both') {
+            if (shouldCaptureMic) {
                 let micStream = null;
                 try {
                     micStream = await requestMicrophone();
@@ -216,7 +219,7 @@ async function startCapture(screenshotIntervalSeconds = 5, imageQuality = 'mediu
             }
 
             // Additionally get microphone input for Linux based on audio mode
-            if (audioMode === 'mic_only' || audioMode === 'both') {
+            if (shouldCaptureMic) {
                 let micStream = null;
                 try {
                     micStream = await requestMicrophone();
@@ -254,7 +257,7 @@ async function startCapture(screenshotIntervalSeconds = 5, imageQuality = 'mediu
             // Setup audio processing for Windows loopback audio only
             setupWindowsLoopbackProcessing();
 
-            if (audioMode === 'mic_only' || audioMode === 'both') {
+            if (shouldCaptureMic) {
                 let micStream = null;
                 try {
                     micStream = await requestMicrophone();
@@ -397,7 +400,8 @@ async function setupLinuxMicProcessing(micStream) {
 }
 
 function requestMicrophone() {
-    const deviceId = preferencesCache.microphoneDeviceId;
+    // 'none' 表示用户显式选择「不用麦克风」：当作未指定设备，跟随系统默认。空串同样视为默认设备。
+    const deviceId = preferencesCache.microphoneDeviceId === 'none' ? '' : preferencesCache.microphoneDeviceId;
     const communications = preferencesCache.providerMode !== 'subscription' || preferencesCache.microphoneProcessing !== 'raw';
     const acquire = () =>
         navigator.mediaDevices.getUserMedia({

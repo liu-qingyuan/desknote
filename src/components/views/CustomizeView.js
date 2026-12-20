@@ -211,6 +211,7 @@ export class CustomizeView extends LocalizedElement {
         googleSearchEnabled: { type: Boolean },
         codeFollow: { type: Boolean },
         englishInterview: { type: Boolean },
+        hideCandidateTranscript: { type: Boolean },
         backgroundTransparency: { type: Number },
         fontSize: { type: Number },
         uiScale: { type: Number },
@@ -249,6 +250,7 @@ export class CustomizeView extends LocalizedElement {
         this.googleSearchEnabled = true;
         this.codeFollow = true;
         this.englishInterview = false;
+        this.hideCandidateTranscript = false;
         this.isClearing = false;
         this.isRestoring = false;
         this.clearStatusMessage = '';
@@ -348,6 +350,7 @@ export class CustomizeView extends LocalizedElement {
             this.googleSearchEnabled = prefs.googleSearchEnabled ?? true;
             this.codeFollow = prefs.codeFollow !== false;
             this.englishInterview = prefs.englishInterview === true;
+            this.hideCandidateTranscript = prefs.hideCandidateTranscript === true;
             this.backgroundTransparency = prefs.backgroundTransparency ?? 0.8;
             this.fontSize = Number.isFinite(Number(prefs.fontSize)) ? Number(prefs.fontSize) : 20;
             this.uiScale = window.deskNoteAppearance.normalizeUiScale(prefs.uiScale);
@@ -810,13 +813,24 @@ export class CustomizeView extends LocalizedElement {
                         <label class="form-label" for="microphoneDevice">${this.t('实际麦克风设备')}</label>
                         <select id="microphoneDevice" class="control" @change=${this.handleMicrophoneSelect}>
                             <option value="" .selected=${!this.microphoneDeviceId}>${this.t('跟随系统默认麦克风')}</option>
-                            ${this.microphoneDeviceId && !this.microphoneDevices.some(device => device.deviceId === this.microphoneDeviceId) ? html`<option value=${this.microphoneDeviceId} selected disabled>${this.t('保存的麦克风当前不可用，请重新选择')}</option>` : ''}
+                            <option value="none" .selected=${this.microphoneDeviceId === 'none'}>${this.t('不用麦克风')}</option>
+                            ${this.microphoneDeviceId && this.microphoneDeviceId !== 'none' && !this.microphoneDevices.some(device => device.deviceId === this.microphoneDeviceId) ? html`<option value=${this.microphoneDeviceId} selected disabled>${this.t('保存的麦克风当前不可用，请重新选择')}</option>` : ''}
                             ${this.microphoneDevices.map((device, index) => html`<option value=${device.deviceId} .selected=${device.deviceId === this.microphoneDeviceId}>${device.label || this.t('麦克风') + ' ' + (index + 1)}</option>`)}
                         </select>
                         <button class="control" @click=${this.refreshMicrophones}>${this.t('刷新麦克风列表')}</button>
                         ${this.microphoneError ? html`<div role="alert">${this.microphoneError}</div>` : ''}
                         <div>${this.t('设备在下次开始会话或重连时生效；通话耳机与电脑内置麦克风不是同一个输入。')}</div>
                     </div>
+                    <label class="toggle-row"
+                        ><input
+                            id="hideCandidateTranscript"
+                            class="toggle-input"
+                            type="checkbox"
+                            .checked=${this.hideCandidateTranscript}
+                            @change=${this.handleHideCandidateTranscriptChange}
+                        />
+                        ${this.t('隐藏我自己的转写')}</label
+                    >
                     ${
                         this.providerMode === 'subscription'
                             ? html`<div class="form-group">
@@ -952,6 +966,13 @@ export class CustomizeView extends LocalizedElement {
         const result = await desknote.storage.updatePreference('englishInterview', value);
         this.englishInterview = result.success ? value : !value;
         e.target.checked = this.englishInterview;
+    }
+
+    async handleHideCandidateTranscriptChange(e) {
+        const value = e.target.checked;
+        const result = await desknote.storage.updatePreference('hideCandidateTranscript', value);
+        this.hideCandidateTranscript = result.success ? value : !value;
+        e.target.checked = this.hideCandidateTranscript;
     }
 
     async refreshDisplays() {

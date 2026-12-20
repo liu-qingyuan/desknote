@@ -479,6 +479,7 @@ export class DesknoteApp extends LocalizedElement {
         _activeInputMode: { state: true },
         _answerLanguage: { state: true },
         _asrLanguage: { state: true },
+        _hideCandidateTranscript: { state: true },
         _sessionInitializing: { state: true },
     };
 
@@ -511,6 +512,7 @@ export class DesknoteApp extends LocalizedElement {
         this._microphoneCapture = null;
         this._sessionInitializing = false;
         this._sessionRun = 0;
+        this._hideCandidateTranscript = false;
         this.currentResponseIndex = -1;
         this._viewInstances = new Map();
         this._isClickThrough = false;
@@ -916,6 +918,7 @@ export class DesknoteApp extends LocalizedElement {
             this._activeInputMode = providerMode === 'subscription' ? window.deskNoteSessionDefaults.getSessionInputMode(prefs) : null;
             this._answerLanguage = prefs.selectedLanguage || 'cmn-CN';
             this._asrLanguage = prefs.asrLanguage || 'auto';
+            this._hideCandidateTranscript = prefs.hideCandidateTranscript === true;
             this.currentResponseIndex = this.responses.length - 1;
             this.startTime = Date.now();
             this.sessionActive = true;
@@ -1076,6 +1079,7 @@ export class DesknoteApp extends LocalizedElement {
                         .inputMode=${this._activeInputMode}
                         .answerLanguage=${this._answerLanguage}
                         .asrLanguage=${this._asrLanguage}
+                        .hideCandidateTranscript=${this._hideCandidateTranscript}
                         .responses=${this.responses}
                         .currentResponseIndex=${this.currentResponseIndex}
                         .selectedProfile=${this.selectedProfile}

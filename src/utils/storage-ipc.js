@@ -40,6 +40,7 @@ Object.assign(preferenceFields, {
     writtenThinking: flag,
     codeFollow: flag,
     englishInterview: flag,
+    hideCandidateTranscript: flag,
     answerApiProvider: value => value === 'deepseek' || value === 'claude',
     answerContextTurns: value => Number.isInteger(value) && value >= 0 && value <= 50,
 });
