@@ -421,8 +421,31 @@ export class AssistantView extends LocalizedElement {
         clearTimeout(this._wordSpeakTimer);
     }
 
-    speakWord(word) {
+    // 悬停朗读只允许从耳机出声：默认输出是内置扬声器（外放）时，声音会被会议软件的麦克风收进去、面试官能听到。
+    async defaultAudioOutputLabel() {
+        const now = Date.now();
+        if (this._audioOutputLabel !== undefined && now - (this._audioOutputAt || 0) < 2000) return this._audioOutputLabel;
+        try {
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            const output = devices.find(item => item.kind === 'audiooutput' && (item.deviceId === 'default' || /^Default/i.test(item.label || '')));
+            this._audioOutputLabel = output?.label || '';
+        } catch {
+            this._audioOutputLabel = '';
+        }
+        this._audioOutputAt = now;
+        return this._audioOutputLabel;
+    }
+
+    async speakWord(word) {
         if (!window.speechSynthesis) return;
+        // 耳机/耳麦才出声；默认输出是 MacBook 扬声器这类外放设备时静音，免得被会议麦克风收进去暴露。
+        const output = await this.defaultAudioOutputLabel();
+        if (
+            !/airpods|headphone|headset|earphone|earbud|buds|beats|bose|sony|wh-|wf-|jabra|sennheiser|momentum|shokz|soundcore|edifier|耳机|耳麦/i.test(
+                output
+            )
+        )
+            return;
         const utterance = new SpeechSynthesisUtterance(word);
         utterance.lang = 'en-US';
         utterance.rate = 0.95;

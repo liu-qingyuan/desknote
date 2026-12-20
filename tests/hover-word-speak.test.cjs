@@ -34,6 +34,10 @@ test('handleWordHover debounces 200ms and keeps only English letters, hyphen and
 test('speakWord uses the renderer Web Speech API with en-US at rate 0.95', () => {
     const source = read('src/components/views/AssistantView.js');
     assert.match(source, /if \(!window\.speechSynthesis\) return;/);
+    // 外放（默认输出不是耳机）时不出声，避免被会议麦克风收进去
+    assert.match(source, /enumerateDevices\(\)/);
+    assert.match(source, /item\.kind === 'audiooutput'/);
+    assert.match(source, /if \(\s*!\/airpods\|headphone\|headset/);
     assert.match(source, /new SpeechSynthesisUtterance\(word\)/);
     assert.match(source, /utterance\.lang = 'en-US';/);
     assert.match(source, /utterance\.rate = 0\.95;/);
