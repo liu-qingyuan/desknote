@@ -1,4 +1,4 @@
-// Desktop global shortcuts drive the phone teleprompter: Cmd+Shift+Up/Down scrolls and Cmd+Left/Right
+// Desktop global shortcuts drive the phone teleprompter: Cmd+Shift+Up/Down scrolls and Cmd+Shift+Left/Right
 // pages through answers. The desktop main process forwards those channels over the teleprompter socket.
 const { test } = require('node:test'),
     assert = require('node:assert/strict'),
@@ -14,15 +14,15 @@ const gemini = read('src/utils/gemini.js');
 const teleprompter = read('src/utils/teleprompter.js');
 const phoneApp = read('src/teleprompter/app.js');
 
-test('desktop defaults bind answer paging to Cmd+Left/Right and scrolling to Cmd+Shift+Up/Down', () => {
+test('desktop defaults bind answer paging to Cmd+Shift+Left/Right and scrolling to Cmd+Shift+Up/Down', () => {
     for (const source of [windowJs, customize, help]) {
-        assert.match(source, /previousResponse: isMac \? 'Cmd\+Left' : 'Ctrl\+Left'/);
-        assert.match(source, /nextResponse: isMac \? 'Cmd\+Right' : 'Ctrl\+Right'/);
+        assert.match(source, /previousResponse: isMac \? 'Cmd\+Shift\+Left' : 'Ctrl\+Shift\+Left'/);
+        assert.match(source, /nextResponse: isMac \? 'Cmd\+Shift\+Right' : 'Ctrl\+Shift\+Right'/);
         assert.match(source, /scrollUp: isMac \? 'Cmd\+Shift\+Up' : 'Ctrl\+Shift\+Up'/);
         assert.match(source, /scrollDown: isMac \? 'Cmd\+Shift\+Down' : 'Ctrl\+Shift\+Down'/);
     }
-    assert.match(assistant, /previousResponse: mod \+ '\+Left'/);
-    assert.match(assistant, /nextResponse: mod \+ '\+Right'/);
+    assert.match(assistant, /previousResponse: mod \+ '\+Shift\+Left'/);
+    assert.match(assistant, /nextResponse: mod \+ '\+Shift\+Right'/);
     assert.match(assistant, /scrollUp: mod \+ '\+Shift\+Up'/);
     assert.match(assistant, /scrollDown: mod \+ '\+Shift\+Down'/);
     assert.doesNotMatch(windowJs, /previousResponse: isMac \? 'Cmd\+\[/);
