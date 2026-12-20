@@ -105,6 +105,7 @@ const { createTypingFollow } = require('./typing-follow');
 const { createScreenTextReader } = require('./screen-ocr');
 let sessionMode = null; // 'written' | 'interview' | null — the current subscription session purpose
 let typingFollow = null; // lazily created so the OCR helper is only spawned when following
+let lastWrittenAnswer = null; // latest written-mode answer markdown, to re-arm when codeFollow is turned back on
 
 function getTypingFollow() {
     if (!typingFollow) {
@@ -124,8 +125,19 @@ function setFollowTarget(markdown) {
     getTypingFollow().setTarget(markdown);
 }
 
+// The settings toggle takes effect right away, not only on the next answer: turning it off clears the
+// target (and with it the highlight on both ends); turning it back on re-arms the latest written answer.
+function applyCodeFollowPreference() {
+    if (getPreferences().codeFollow === false) {
+        if (typingFollow) typingFollow.setTarget(null);
+        return;
+    }
+    if (lastWrittenAnswer) setFollowTarget(lastWrittenAnswer);
+}
+
 function clearFollowTarget() {
     sessionMode = null;
+    lastWrittenAnswer = null;
     if (typingFollow) typingFollow.setTarget(null);
 }
 
@@ -136,14 +148,20 @@ function sendToRenderer(channel, data) {
     }
     // Code input follow lifecycle, driven from the same summary point that fans out answers.
     if (channel === 'subscription-response-stream' && data?.phase === 'complete' && typeof data.text === 'string') {
+        if (sessionMode === 'written') lastWrittenAnswer = data.text;
         setFollowTarget(data.text);
     } else if (channel === 'session-mode') {
         sessionMode = data?.mode === 'written' ? 'written' : null;
+        if (sessionMode !== 'written') lastWrittenAnswer = null;
         if (typingFollow) typingFollow.setTarget(null);
     }
     // 手机提词页没有自己的键盘焦点：桌面上按滚动/翻页快捷键时，把同一条动作广播过去。
     if (['scroll-response-up', 'scroll-response-down', 'navigate-previous-response', 'navigate-next-response'].includes(channel)) {
         require('./teleprompter').broadcast(channel, data);
+    }
+    // 笔试输入跟随同样广播给手机：手机端据此高亮正在输入的那一行并平滑滚动。
+    if (channel === 'code-follow') {
+        require('./teleprompter').broadcast('code-follow', data);
     }
     if (currentProviderMode === 'subscription') {
         const phone = require('./teleprompter');
@@ -1661,5 +1679,6 @@ module.exports = {
     setupGeminiIpcHandlers,
     formatSpeakerResults,
     toggleAnswerProvider,
+    applyCodeFollowPreference,
     getCurrentSessionId: () => currentSessionId,
 };

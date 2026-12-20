@@ -649,6 +649,18 @@ body {
     opacity: 0.6;
 }
 
+/* 笔试输入跟随(code-follow):正在输入的那一行高亮,mismatch 行加波浪下划线,观感与桌面 MarkdownBlock 一致。 */
+.answer pre.code-lines .line.follow-current {
+    background: color-mix(in srgb, var(--accent, #fe8019) 18%, transparent);
+    border-radius: var(--radius-sm);
+}
+
+.answer pre.code-lines .line.follow-diff {
+    text-decoration: underline wavy var(--warning, #d4a017);
+    text-underline-offset: 3px;
+    text-decoration-thickness: 1.5px;
+}
+
 .answer pre code * {
     font-family: inherit;
 }

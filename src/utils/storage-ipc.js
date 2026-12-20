@@ -38,6 +38,7 @@ Object.assign(preferenceFields, {
     macOSAudioCapture: value => value === 'loopback' || value === 'systemAudioDump',
     interviewThinking: flag,
     writtenThinking: flag,
+    codeFollow: flag,
     answerApiProvider: value => value === 'deepseek' || value === 'claude',
     answerContextTurns: value => Number.isInteger(value) && value >= 0 && value <= 50,
 });

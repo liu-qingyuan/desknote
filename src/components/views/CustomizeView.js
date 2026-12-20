@@ -209,6 +209,7 @@ export class CustomizeView extends LocalizedElement {
         layoutMode: { type: String },
         keybinds: { type: Object },
         googleSearchEnabled: { type: Boolean },
+        codeFollow: { type: Boolean },
         backgroundTransparency: { type: Number },
         fontSize: { type: Number },
         uiScale: { type: Number },
@@ -245,6 +246,7 @@ export class CustomizeView extends LocalizedElement {
         this.onImageQualityChange = () => {};
         this.onLayoutModeChange = () => {};
         this.googleSearchEnabled = true;
+        this.codeFollow = true;
         this.isClearing = false;
         this.isRestoring = false;
         this.clearStatusMessage = '';
@@ -342,6 +344,7 @@ export class CustomizeView extends LocalizedElement {
         try {
             const [prefs, keybinds] = await Promise.all([desknote.storage.getPreferences(), desknote.storage.getKeybinds()]);
             this.googleSearchEnabled = prefs.googleSearchEnabled ?? true;
+            this.codeFollow = prefs.codeFollow !== false;
             this.backgroundTransparency = prefs.backgroundTransparency ?? 0.8;
             this.fontSize = Number.isFinite(Number(prefs.fontSize)) ? Number(prefs.fontSize) : 20;
             this.uiScale = window.deskNoteAppearance.normalizeUiScale(prefs.uiScale);
@@ -932,6 +935,13 @@ export class CustomizeView extends LocalizedElement {
         e.target.checked = this.nonFocusableSession;
     }
 
+    async handleCodeFollowChange(e) {
+        const value = e.target.checked;
+        const result = await desknote.storage.updatePreference('codeFollow', value);
+        this.codeFollow = result.success ? value : !value;
+        e.target.checked = this.codeFollow;
+    }
+
     async refreshDisplays() {
         try {
             const result = await window.deskNoteApp.getDisplays();
@@ -1164,6 +1174,10 @@ export class CustomizeView extends LocalizedElement {
                         @change=${this.handleQuestionThumbnailsChange}
                     />
                     ${this.t('截图列表显示缩略图（关闭时显示“图片一、图片二”文字）')}</label
+                >
+                <label class="toggle-row"
+                    ><input id="codeFollow" class="toggle-input" type="checkbox" .checked=${this.codeFollow} @change=${this.handleCodeFollowChange} />
+                    ${this.t('代码跟随（笔试）')}</label
                 >
                 ${
                     desknote.isLinux

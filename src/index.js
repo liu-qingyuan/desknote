@@ -134,6 +134,8 @@ app.whenReady().then(async () => {
             if (key === 'overlayDisplayId') applyOverlayDisplay(mainWindow);
             if (key === 'nonFocusableSession') applyWindowFocusability(mainWindow);
             if (key === 'uiScale') applyMinimumWindowSize(mainWindow);
+            // 代码输入跟随开关：关掉后立即停掉当前跟随并清两端高亮，重开时重新接上最新一轮答案。
+            if (key === 'codeFollow') require('./utils/gemini').applyCodeFollowPreference();
         },
     });
     setupGeneralIpcHandlers();

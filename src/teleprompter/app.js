@@ -125,6 +125,10 @@ const state = {
     pendingQuestionFinal: false,
     // 是否正在重放最近事件(auth-ok 之后的一组)。重放不重建占位块,只补已有块。
     replaying: false,
+    // 最近一条 code-follow(笔试输入跟随)。答案正文 innerHTML 被替换后据此重新高亮。
+    codeFollow: null,
+    // 用户手动滑动/点导航/用桌面快捷键后让位(false),新一轮回答或点回底部箭头时恢复(true)。
+    codeFollowYields: true,
 };
 
 const dom = {
@@ -602,6 +606,8 @@ function applyEvent({ channel, data }) {
                 state.pendingQuestionFinal = false;
                 state.following = true;
                 state.paused = false;
+                state.codeFollow = null;
+                state.codeFollowYields = true;
                 renderPause();
                 rebuild();
             }
@@ -655,6 +661,8 @@ function applyEvent({ channel, data }) {
             state.pendingQuestion = '';
             state.pendingQuestionFinal = false;
             state.following = true;
+            state.codeFollow = null;
+            state.codeFollowYields = true;
             rebuild();
             return;
         }
@@ -714,6 +722,13 @@ function applyEvent({ channel, data }) {
             return;
         }
 
+        // 笔试输入跟随:命中最新 detail 条目(笔试正文就是 details)的第 block 个代码块第 line 行。
+        // 保存下来,innerHTML 被替换后据此恢复高亮;block=null 即未命中,清掉全部标记。
+        case 'code-follow':
+            state.codeFollow = data || null;
+            applyCodeFollow();
+            return;
+
         default:
             return;
     }
@@ -725,6 +740,9 @@ const blockEls = new Map();
 // 左侧导航的一条条短横线,与 navList() 一一对应(占位块也算一条)。
 let navEls = [];
 let suppressScroll = false;
+// code-follow 自动滚动进行中置上,免得程序化滚动被当成用户手动滑动而让位。
+let suppressCodeFollowScroll = false;
+let codeFollowScrollTimer = null;
 // 判定「已贴底」的容差(px):滚到最底常差几个像素,不留余量会让跟随状态在真/假之间抖。
 const BOTTOM_THRESHOLD = 24;
 // 双栏联动滚动时置上,免得程序化滚动另一栏又反过来触发它的 scroll 处理器,滚成一个环。
@@ -834,7 +852,64 @@ function upsertNode(mode, entry) {
         node.answerEl.dataset.streaming = streaming;
     }
 
+    // 答案正文的 innerHTML 可能刚被替换(流式更新/整场重建),重新应用最后一份 code-follow 状态。
+    applyCodeFollow();
+
     return node;
+}
+
+// 把最近一条 code-follow 状态落到最新 detail 条目(笔试正文就是 details)的 DOM 上:第 block 个代码块的
+// 第 line 条 .line 加 follow-current,mismatches 里的行加 follow-diff。未命中(block=null)清掉全部标记。
+// 答案正文在流式更新/整场重建时 innerHTML 会被替换,替换后调用这里恢复高亮。
+function applyCodeFollow() {
+    const feed = navFeed();
+    if (!feed) return;
+    feed.querySelectorAll('.line.follow-current').forEach(el => el.classList.remove('follow-current'));
+    feed.querySelectorAll('.line.follow-diff').forEach(el => el.classList.remove('follow-diff'));
+    const follow = state.codeFollow;
+    if (!follow || follow.block == null) return;
+    const latest = state.details[state.details.length - 1];
+    if (!latest) return;
+    const node = blockEls.get(`detail:${latest.id}`);
+    if (!node) return;
+    const block = node.answerEl.querySelectorAll('.code-block')[follow.block];
+    if (!block) return;
+    const current = block.querySelectorAll('.line')[follow.line];
+    if (current) {
+        current.classList.add('follow-current');
+        maybeScrollToLine(feed, current);
+    }
+    for (const mismatch of follow.mismatches || []) {
+        const mismatchBlock = node.answerEl.querySelectorAll('.code-block')[mismatch.block];
+        const target = mismatchBlock && mismatchBlock.querySelectorAll('.line')[mismatch.line];
+        if (target) target.classList.add('follow-diff');
+    }
+}
+
+// 命中行离开视口舒适区(低于 10% 或高于 65%)时,平滑滚到约 30% 位置。用户手动滑动/点导航/用桌面快捷键后
+// codeFollowYields 为 false,这里让位不再抢位置;程序化滚动用 suppressCodeFollowScroll 与用户滑动区分开。
+function maybeScrollToLine(feed, line) {
+    if (!state.codeFollowYields) return;
+    const height = feed.clientHeight;
+    if (!height) return;
+    const lineTop = line.getBoundingClientRect().top - feed.getBoundingClientRect().top;
+    const relative = lineTop / height;
+    if (relative >= 0.1 && relative <= 0.65) return;
+    const top = Math.max(0, lineTop + feed.scrollTop - height * 0.3);
+    suppressCodeFollowScroll = true;
+    // 真正的平滑滚动结束可能超过任何固定计时,所以用 scrollend 收尾,计时器只当不支持它的引擎的兜底。
+    feed.addEventListener(
+        'scrollend',
+        () => {
+            suppressCodeFollowScroll = false;
+        },
+        { once: true }
+    );
+    feed.scrollTo({ top, behavior: 'smooth' });
+    clearTimeout(codeFollowScrollTimer);
+    codeFollowScrollTimer = setTimeout(() => {
+        suppressCodeFollowScroll = false;
+    }, 1500);
 }
 
 function updateBlock(mode, entry, reveal = false) {
@@ -849,7 +924,10 @@ function updateBlock(mode, entry, reveal = false) {
     // 新一轮答案到达时,不管之前是否往上翻过(手机上调过导航横线/滚动过就会丢掉跟随),
     // 都把跟随拉回来并锛到最新一条——桌面 applySubscriptionStream 每次新回答也是这么重置 _followLatest 的,
     // 两边看到的是同一轮。后续的流式更新不算新一轮,不会抢走用户往上翻后的位置。
-    if (reveal) state.following = true;
+    if (reveal) {
+        state.following = true;
+        state.codeFollowYields = true;
+    }
     upsertNode(mode, entry);
     syncNav();
     if (state.following) anchorToLast();
@@ -881,6 +959,7 @@ function isAtBottom(feed) {
 // 向下箭头:不在最底端时点它,滚到最新底端并恢复跟随。已在底端时点了也无妨(仍旧贴底)。
 function scrollToBottom() {
     state.following = true;
+    state.codeFollowYields = true;
     anchorToLast();
 }
 
@@ -897,6 +976,7 @@ function scrollResponse(direction) {
         peer.scrollTop = Math.min(peerMax, Math.max(0, peer.scrollTop + delta));
     }
     state.following = isAtBottom(feed);
+    state.codeFollowYields = false;
     updateNavActive();
     updateFollowBtn();
 }
@@ -979,6 +1059,7 @@ function jumpTo(entry) {
     const node = blockEls.get(`${navMode()}:${entry.id}`);
     if (!node) return;
     state.following = false;
+    state.codeFollowYields = false;
     feed.scrollTop = node.el.offsetTop;
     if (state.split && !isWritten()) syncPeerToIndex(feed, indexOfTurn(feed, node.el));
     updateNavActive();
@@ -1403,8 +1484,11 @@ function setupFullscreen() {
 
 // 跟随基准锚在「导航那一栏」(单栏就是唯一那栏,双栏是左栏):滚右栏不改判「是否仍在跟随」,只把左栏带过去。
 function onFeedScroll(source) {
-    if (!suppressScroll && source === navFeed()) {
+    // 用户手动滑动时让位给用户,自动跟随不再抢位置;code-follow 自己的平滑滚动已用 suppressCodeFollowScroll
+    // 标记,不当作手动滑动。回到最底端时恢复跟随(和桌面 _codeFollowYields = atBottom 同义)。
+    if (!suppressScroll && !suppressCodeFollowScroll && source === navFeed()) {
         state.following = isAtBottom(source);
+        state.codeFollowYields = state.following;
     }
     updateNavActive();
     updateFollowBtn();

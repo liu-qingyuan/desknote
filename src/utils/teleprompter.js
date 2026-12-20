@@ -78,13 +78,22 @@ const FORWARDED_CHANNELS = new Set([
     'session-mode',
     // 从历史记录恢复会话时整场对话一次推过去(只占一条回放)。
     'conversation-restored',
+    // 笔试输入跟随:手机提词页据此高亮正在输入的那一行并平滑滚动。
+    'code-follow',
     'scroll-response-up',
     'scroll-response-down',
     'navigate-previous-response',
     'navigate-next-response',
 ]);
-// 即时动作不需要也不能进回放：手机重连后重放一次滚动/翻页会把当前阅读位置打乱。
-const TRANSIENT_CHANNELS = new Set(['scroll-response-up', 'scroll-response-down', 'navigate-previous-response', 'navigate-next-response']);
+// 即时动作/高频状态不该进回放：手机重连后重放一次滚动/翻页会把当前阅读位置打乱；code-follow 更新得比
+// 80 条回放窗口还频繁，会把正文事件挤掉，而且它自己已经有 lastCodeFollow 缓存补发最新值。
+const TRANSIENT_CHANNELS = new Set([
+    'scroll-response-up',
+    'scroll-response-down',
+    'navigate-previous-response',
+    'navigate-next-response',
+    'code-follow',
+]);
 
 // 精确白名单,不接受拼接——路径穿越在第一步就被挡掉。marked 复用渲染端那份,手机页因此不必自带解析器。
 const STATIC_ROUTES = {
@@ -113,6 +122,9 @@ let sessionModeEvent = null;
 // 最近一条状态。暂停/恢复只靠 update-status 播报;手机重连时若它已滚出回放窗口,暂停键就会显示错,
 // 所以同样留一份当前值在鉴权后先去重放之前补发。
 let lastStatus = null;
+// 最近一条 code-follow(笔试输入跟随)。它更新得比 80 条回放窗口还频繁,重连时同样在鉴权后先补发,
+// 好让手机一睁眼就知道当前该高亮/滚动哪一行。
+let lastCodeFollow = null;
 const clients = new Set();
 
 // 桌面当前主题的解析令牌,渲染端在每次换主题时推来。手机页拿不到桌面的 :root,只能靠这里把它渲染成
@@ -464,6 +476,7 @@ function handleSocket(ws, req) {
             // 本进程还没开过会话(可能刚重启)就明确发一次面试态,免得页面停在上一轮的笔试布局里。
             ws.send(JSON.stringify(sessionModeEvent || { channel: 'session-mode', data: { mode: '', paused: false } }));
             if (lastStatus) ws.send(JSON.stringify({ channel: 'update-status', data: lastStatus }));
+            if (lastCodeFollow) ws.send(JSON.stringify({ channel: 'code-follow', data: lastCodeFollow }));
             // 回放区间用标记包起来:手机端据此知道这一段是补历史,不据此重建问题占位块——块早就存在,
             // 重建会让同一个轮次出现两份、导航条数也对不上。
             if (replay.length) {
@@ -541,6 +554,7 @@ async function listenForPhones() {
     replay = [];
     sessionModeEvent = null;
     lastStatus = null;
+    lastCodeFollow = null;
 
     const preferred = Number(storage.getConfig().teleprompterPort) || DEFAULT_PORT;
     const instance = http.createServer(handleRequest);
@@ -578,6 +592,7 @@ function stopTeleprompter() {
     replay = [];
     sessionModeEvent = null;
     lastStatus = null;
+    lastCodeFollow = null;
     if (wss) wss.close();
     if (server) server.close();
     wss = null;
@@ -594,6 +609,9 @@ function broadcast(channel, data) {
     const event = { channel, data };
     if (channel === 'session-mode') sessionModeEvent = event;
     if (channel === 'update-status') lastStatus = data;
+    if (channel === 'code-follow') lastCodeFollow = data;
+    // 新会话开局会清空旧一轮的高亮:别让重连时把上一场的 code-follow 补发给一屏空白。
+    if (channel === 'session-initializing' && data === true) lastCodeFollow = null;
     if (!TRANSIENT_CHANNELS.has(channel)) {
         replay.push(event);
         if (replay.length > REPLAY_LIMIT) replay.shift();
