@@ -15,7 +15,7 @@ const configFields = {
 const preferenceFields = Object.fromEntries(
     (
         'sessionPurpose interviewPrompt writtenPrompt personalBackground targetCompany targetRole companyBackground customPrompt ' +
-        'providerMode selectedProfile selectedLanguage uiLanguage asrLanguage microphoneDeviceId microphoneProcessing selectedScreenshotInterval ' +
+        'providerMode selectedProfile selectedLanguage uiLanguage asrLanguage microphoneDeviceId speechOutputDeviceId microphoneProcessing selectedScreenshotInterval ' +
         'selectedImageQuality audioMode subscriptionAudioMode localLlmModel whisperModel subscriptionModel subscriptionReasoning theme ' +
         'speechProvider bailianWsUrl bailianModel tencentEngineModel windowsQwenExecutable windowsQwenModelsDir ' +
         'answerMode answerApiBaseUrl answerApiModel answerApiImageModel answerApiClaudeModel'

@@ -79,6 +79,8 @@ const DEFAULT_PREFERENCES = {
     uiLanguage: 'zh-CN',
     asrLanguage: 'auto',
     microphoneDeviceId: '',
+    // 悬停读单词的输出设备；'' = 跟随系统默认输出。
+    speechOutputDeviceId: '',
     microphoneProcessing: 'communications',
     selectedScreenshotInterval: '5',
     selectedImageQuality: 'medium',

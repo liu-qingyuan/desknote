@@ -224,6 +224,8 @@ export class CustomizeView extends LocalizedElement {
         providerMode: { state: true },
         microphoneDevices: { state: true },
         microphoneDeviceId: { state: true },
+        outputDevices: { state: true },
+        speechOutputDeviceId: { state: true },
         microphoneProcessing: { state: true },
         microphoneError: { state: true },
         onProfileChange: { type: Function },
@@ -267,6 +269,8 @@ export class CustomizeView extends LocalizedElement {
         this.theme = 'dark';
         this.microphoneDevices = [];
         this.microphoneDeviceId = '';
+        this.outputDevices = [];
+        this.speechOutputDeviceId = '';
         this.microphoneError = '';
         this.subscriptionModels = [];
         this.subscriptionModel = 'auto';
@@ -372,8 +376,10 @@ export class CustomizeView extends LocalizedElement {
             void this.refreshDisplays();
             if (this.providerMode === 'subscription') void this.refreshSubscriptionModels();
             this.microphoneDeviceId = prefs.microphoneDeviceId || '';
+            this.speechOutputDeviceId = prefs.speechOutputDeviceId || '';
             this.microphoneProcessing = prefs.microphoneProcessing || 'communications';
             void this.refreshMicrophones();
+            void this.refreshOutputDevices();
             this.audioMode = prefs.providerMode === 'subscription' ? prefs.subscriptionAudioMode || 'files_only' : prefs.audioMode || 'speaker_only';
             if (keybinds) {
                 this.keybinds = { ...this.getDefaultKeybinds(), ...keybinds };
@@ -680,6 +686,7 @@ export class CustomizeView extends LocalizedElement {
                 asrLanguage: 'auto',
                 subscriptionAudioMode: 'files_only',
                 microphoneDeviceId: '',
+                speechOutputDeviceId: '',
                 microphoneProcessing: 'communications',
                 selectedScreenshotInterval: '5',
                 selectedImageQuality: 'medium',
@@ -710,6 +717,7 @@ export class CustomizeView extends LocalizedElement {
             this.audioMode = this.providerMode === 'subscription' ? defaults.subscriptionAudioMode : defaults.audioMode;
             this.asrLanguage = defaults.asrLanguage;
             this.microphoneDeviceId = defaults.microphoneDeviceId;
+            this.speechOutputDeviceId = defaults.speechOutputDeviceId;
             this.microphoneProcessing = defaults.microphoneProcessing;
             setInterfaceLanguage(defaults.uiLanguage);
             this.fontSize = defaults.fontSize;
@@ -791,6 +799,22 @@ export class CustomizeView extends LocalizedElement {
         await desknote.storage.updatePreference('microphoneDeviceId', this.microphoneDeviceId);
     }
 
+    async refreshOutputDevices() {
+        try {
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            this.outputDevices = devices
+                .filter(device => device.kind === 'audiooutput')
+                .map((device, index) => ({ deviceId: device.deviceId, label: device.label || this.t('输出设备') + ' ' + (index + 1) }));
+        } catch (error) {
+            this.outputDevices = [];
+        }
+    }
+
+    async handleSpeechOutputDeviceSelect(event) {
+        this.speechOutputDeviceId = event.target.value;
+        await desknote.storage.updatePreference('speechOutputDeviceId', this.speechOutputDeviceId);
+    }
+
     renderAudioSection() {
         return html`
             <section class="surface">
@@ -806,6 +830,16 @@ export class CustomizeView extends LocalizedElement {
                             <option value="mic_only" .selected=${this.audioMode === 'mic_only'}>${this.t('Microphone Only (Me)')}</option>
                             <option value="both" .selected=${this.audioMode === 'both'}>${this.t('Both Speaker and Microphone')}</option>
                         </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="speechOutputDevice">${this.t('朗读输出设备')}</label>
+                        <select id="speechOutputDevice" class="control" @change=${this.handleSpeechOutputDeviceSelect}>
+                            <option value="" .selected=${!this.speechOutputDeviceId}>${this.t('跟随系统默认输出')}</option>
+                            ${this.speechOutputDeviceId && !this.outputDevices.some(device => device.deviceId === this.speechOutputDeviceId) ? html`<option value=${this.speechOutputDeviceId} selected disabled>${this.t('保存的输出设备当前不可用，请重新选择')}</option>` : ''}
+                            ${this.outputDevices.map(device => html`<option value=${device.deviceId} .selected=${device.deviceId === this.speechOutputDeviceId}>${device.label}</option>`)}
+                        </select>
+                        <button class="control" @click=${this.refreshOutputDevices}>${this.t('刷新输出设备')}</button>
+                        <div>${this.t('悬停读单词从所选输出设备出声；留空则跟随系统默认输出。')}</div>
                     </div>
                     <div class="form-group">
                         <label class="form-label" for="microphoneDevice">${this.t('实际麦克风设备')}</label>

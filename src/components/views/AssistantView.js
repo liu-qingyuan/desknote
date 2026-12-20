@@ -302,6 +302,7 @@ export class AssistantView extends LocalizedElement {
         asrLanguage: { type: String },
         hideCandidateTranscript: { type: Boolean },
         englishInterview: { type: Boolean },
+        speechOutputDeviceId: { type: String },
         isSubmittingSpeech: { state: true },
         currentResponseIndex: { type: Number },
         selectedProfile: { type: String },
@@ -367,6 +368,7 @@ export class AssistantView extends LocalizedElement {
         // Preference questionThumbnails: false lists captured screenshots as '图片一…' text chips, true as image thumbnails.
         this.showQuestionThumbnails = false;
         this.hideCandidateTranscript = false;
+        this.speechOutputDeviceId = '';
         this.interfaceMode = 'professional';
         this.questionCaptureMode = 'single';
         this.questionShortcutStatus = {};
@@ -437,11 +439,25 @@ export class AssistantView extends LocalizedElement {
     }
 
     async speakWord(word) {
+        // 用户选了输出设备时：用 macOS `say` 合成 WAV，setSinkId 到该设备后播放，不依赖系统默认输出。
+        if (this.speechOutputDeviceId) {
+            try {
+                const dataUrl = await window.deskNoteAudio?.synthesizeWord?.(word);
+                if (dataUrl) {
+                    const audio = new Audio(dataUrl);
+                    await audio.setSinkId(this.speechOutputDeviceId);
+                    await audio.play();
+                    return;
+                }
+            } catch {
+                // 设备没了 / 合成失败 → 落到系统默认 + 防护路径
+            }
+        }
         if (!window.speechSynthesis) return;
         // 耳机/耳麦才出声；默认输出是 MacBook 扬声器这类外放设备时静音，免得被会议麦克风收进去暴露。
         const output = await this.defaultAudioOutputLabel();
         if (
-            !/airpods|headphone|headset|earphone|earbud|buds|beats|bose|sony|wh-|wf-|jabra|sennheiser|momentum|shokz|soundcore|edifier|耳机|耳麦/i.test(
+            !/airpods|headphone|headset|earphone|earbud|buds|beats|bose|sony|wh-|wf-|jabra|sennheiser|momentum|shokz|soundcore|edifier|bluetooth|蓝牙|耳机|耳麦/i.test(
                 output
             )
         )

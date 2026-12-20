@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld('deskNoteAudio', {
     reportMicrophoneDiagnostics: snapshot => ipcRenderer.invoke('microphone-diagnostics', snapshot),
     transcribeWav: data => ipcRenderer.invoke('subscription-transcribe-wav', data, true),
     flushSpeech: () => ipcRenderer.invoke('subscription-flush-audio'),
+    synthesizeWord: word => ipcRenderer.invoke('synthesize-word', word),
     onTranscript: callback => subscribe('subscription-transcript', callback),
     onAudioLevel: callback => subscribe('subscription-audio-level', callback),
     onLoopbackStop: callback => subscribe('macos-loopback-stop', callback),

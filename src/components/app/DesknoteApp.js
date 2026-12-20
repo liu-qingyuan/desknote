@@ -481,6 +481,7 @@ export class DesknoteApp extends LocalizedElement {
         _asrLanguage: { state: true },
         _hideCandidateTranscript: { state: true },
         _englishInterview: { state: true },
+        _speechOutputDeviceId: { state: true },
         _sessionInitializing: { state: true },
     };
 
@@ -515,6 +516,7 @@ export class DesknoteApp extends LocalizedElement {
         this._sessionRun = 0;
         this._hideCandidateTranscript = false;
         this._englishInterview = false;
+        this._speechOutputDeviceId = '';
         this.currentResponseIndex = -1;
         this._viewInstances = new Map();
         this._isClickThrough = false;
@@ -922,6 +924,7 @@ export class DesknoteApp extends LocalizedElement {
             this._asrLanguage = prefs.asrLanguage || 'auto';
             this._hideCandidateTranscript = prefs.hideCandidateTranscript === true;
             this._englishInterview = prefs.englishInterview === true;
+            this._speechOutputDeviceId = prefs.speechOutputDeviceId || '';
             this.currentResponseIndex = this.responses.length - 1;
             this.startTime = Date.now();
             this.sessionActive = true;
@@ -1084,6 +1087,7 @@ export class DesknoteApp extends LocalizedElement {
                         .asrLanguage=${this._asrLanguage}
                         .hideCandidateTranscript=${this._hideCandidateTranscript}
                         .englishInterview=${this._englishInterview}
+                        .speechOutputDeviceId=${this._speechOutputDeviceId}
                         .responses=${this.responses}
                         .currentResponseIndex=${this.currentResponseIndex}
                         .selectedProfile=${this.selectedProfile}

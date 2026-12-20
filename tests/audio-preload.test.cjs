@@ -27,6 +27,7 @@ test('audio preload forwards existing requests and strips Electron events from s
         'sendSystemAudioChunk',
         'startSystemAudio',
         'stopSystemAudio',
+        'synthesizeWord',
         'transcribeWav',
     ]);
     assert.ok(Object.isFrozen(bridge));

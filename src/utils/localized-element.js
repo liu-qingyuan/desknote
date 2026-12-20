@@ -419,6 +419,13 @@ const english = {
     '保存的麦克风当前不可用，请重新选择': 'Saved microphone is unavailable; select another',
     麦克风: 'Microphone',
     刷新麦克风列表: 'Refresh microphones',
+    朗读输出设备: 'Speech output device',
+    跟随系统默认输出: 'Follow system default output',
+    输出设备: 'Output device',
+    刷新输出设备: 'Refresh output devices',
+    '保存的输出设备当前不可用，请重新选择': 'Saved output device is unavailable; select another',
+    '悬停读单词从所选输出设备出声；留空则跟随系统默认输出。':
+        'Hover word reading plays through the selected output device; leave empty to follow the system default output.',
     '设备在下次开始会话或重连时生效；通话耳机与电脑内置麦克风不是同一个输入。':
         'Applies next session or on reconnect. Your headset and built-in microphone are different inputs.',
     实际麦克风: 'Active microphone',

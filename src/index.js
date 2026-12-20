@@ -18,6 +18,10 @@ const {
 const { setupGeminiIpcHandlers, stopMacOSAudioCapture, sendToRenderer } = require('./utils/gemini');
 const storage = require('./storage');
 const path = require('node:path');
+const os = require('node:os');
+const { execFile } = require('node:child_process');
+const { promisify } = require('node:util');
+const execFileAsync = promisify(execFile);
 const { pathToFileURL } = require('node:url');
 const { createAppIpc } = require('./utils/app-ipc');
 const entryUrl = pathToFileURL(path.join(__dirname, 'index.html')).href;
@@ -168,6 +172,8 @@ app.on('activate', () => restoreMainWindow());
 
 function setupGeneralIpcHandlers() {
     const phone = require('./utils/teleprompter');
+    // 悬停读词缓存：同一单词只合成一次 WAV，避免反复调用 macOS `say`。
+    const synthesizedWordCache = new Map();
     ipcMain.on('view-changed', (_event, view) => {
         activeView = view;
     });
@@ -182,6 +188,28 @@ function setupGeneralIpcHandlers() {
         if (typeof text !== 'string' || text.length > 1000000) return false;
         clipboard.writeText(text);
         return true;
+    });
+    // 悬停读词：用 macOS `say` 合成一个单词的 WAV，返回 data URL 供渲染层 setSinkId 到指定输出设备。
+    ipcMain.handle('synthesize-word', async (_event, word) => {
+        try {
+            if (process.platform !== 'darwin') return null;
+            if (typeof word !== 'string' || !/^[A-Za-z'-]{1,64}$/.test(word)) return null;
+            const cached = synthesizedWordCache.get(word);
+            if (cached) return cached;
+            const tmp = path.join(os.tmpdir(), `desknote-word-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.wav`);
+            await execFileAsync('/usr/bin/say', ['-v', 'Samantha', '--file-format=WAVE', '--data-format=LEI16@22050', '-o', tmp, word]);
+            const buffer = await fs.readFile(tmp);
+            await fs.unlink(tmp).catch(() => {});
+            const dataUrl = `data:audio/wav;base64,${buffer.toString('base64')}`;
+            if (synthesizedWordCache.size >= 300) {
+                const oldest = synthesizedWordCache.keys().next().value;
+                synthesizedWordCache.delete(oldest);
+            }
+            synthesizedWordCache.set(word, dataUrl);
+            return dataUrl;
+        } catch {
+            return null;
+        }
     });
     ipcMain.handle('phone:status', () => phone.getStatus());
     ipcMain.handle('phone:start', () => {

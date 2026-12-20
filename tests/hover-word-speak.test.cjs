@@ -44,6 +44,14 @@ test('speakWord uses the renderer Web Speech API with en-US at rate 0.95', () =>
     assert.match(source, /window\.speechSynthesis\.cancel\(\);[\s\S]*?window\.speechSynthesis\.speak\(utterance\);/);
 });
 
+test('speakWord default-output guard also allows Bluetooth and Bluetooth Chinese labels', () => {
+    const source = read('src/components/views/AssistantView.js');
+    assert.match(
+        source,
+        /airpods\|headphone\|headset\|earphone\|earbud\|buds\|beats\|bose\|sony\|wh-\|wf-\|jabra\|sennheiser\|momentum\|shokz\|soundcore\|edifier\|bluetooth\|蓝牙\|耳机\|耳麦/
+    );
+});
+
 test('AssistantView clears the word-speak timer on disconnect', () => {
     const source = read('src/components/views/AssistantView.js');
     assert.match(source, /disconnectedCallback\(\) \{[\s\S]*?clearTimeout\(this\._wordSpeakTimer\);/);
