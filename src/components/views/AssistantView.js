@@ -376,6 +376,11 @@ export class AssistantView extends LocalizedElement {
         this.questionScreenshotStatus = '';
         this._screenshotSequence = 0;
         this._animFrame = null;
+        // Code input follow (ticket #5): last code-follow state, re-applied after each response re-render.
+        this._codeFollow = null;
+        this._codeFollowYields = true;
+        this._autoScrolling = false;
+        this._autoScrollTimer = null;
     }
 
     getProfileNames() {
@@ -462,8 +467,20 @@ export class AssistantView extends LocalizedElement {
 
     handleAnswerScroll(event) {
         if (this.showHistory) return;
+        if (this._autoScrolling) {
+            // Our own smooth follow scroll is still in flight: keep the window open while scroll events arrive.
+            clearTimeout(this._autoScrollTimer);
+            this._autoScrollTimer = setTimeout(() => {
+                this._autoScrolling = false;
+            }, 120);
+            return;
+        }
         const target = event.currentTarget;
-        this.setFollowLatest(target.scrollTop + target.clientHeight >= target.scrollHeight - 32);
+        const atBottom = target.scrollTop + target.clientHeight >= target.scrollHeight - 32;
+        this.setFollowLatest(atBottom);
+        // Follow-to-bottom (new content landing, or the user scrolling back down) still yields to the
+        // typing line; only leaving the bottom pauses auto-follow until the user returns.
+        this._codeFollowYields = atBottom;
     }
 
     // The chat transcript follows its own newest message, independent of the answer pane's followLatest: scrolling up
@@ -481,6 +498,7 @@ export class AssistantView extends LocalizedElement {
     resumeLatest() {
         this.showHistory = false;
         this.setFollowLatest(true);
+        this._codeFollowYields = true;
         this.currentResponseIndex = this.responses.length - 1;
         this.dispatchEvent(new CustomEvent('response-index-changed', { detail: { index: this.currentResponseIndex } }));
         this.updateComplete.then(() => this.updateResponseContent());
@@ -488,11 +506,13 @@ export class AssistantView extends LocalizedElement {
 
     scrollResponseUp() {
         this.setFollowLatest(false);
+        this._codeFollowYields = false;
         const container = this.shadowRoot.querySelector(this.showHistory ? '#sessionHistory' : '#responseContainer');
         if (container) container.scrollTop = Math.max(0, container.scrollTop - container.clientHeight * 0.85);
     }
 
     scrollResponseDown() {
+        this._codeFollowYields = false;
         const container = this.shadowRoot.querySelector(this.showHistory ? '#sessionHistory' : '#responseContainer');
         if (container) {
             container.scrollTop = Math.min(container.scrollHeight, container.scrollTop + container.clientHeight * 0.85);
@@ -539,6 +559,7 @@ export class AssistantView extends LocalizedElement {
             window.deskNoteApp.onQuestionShortcuts(status => {
                 this.questionShortcutStatus = status;
             }),
+            window.deskNoteSession.onCodeFollow(state => this.applyCodeFollow(state)),
             window.deskNoteSession.onPhase(state => this.handleQuestionRequestPhase(state)),
         ];
         this._questionThumbnailsChanged = event => {
@@ -1118,6 +1139,9 @@ export class AssistantView extends LocalizedElement {
         if (changedProperties.has('responses') || changedProperties.has('currentResponseIndex') || changedProperties.has('uiLanguage')) {
             this.updateResponseContent();
         }
+        if (changedProperties.has('followLatest') && this.followLatest) {
+            this._codeFollowYields = true;
+        }
 
         if (changedProperties.has('isAnalyzing')) {
             if (this.isAnalyzing) {
@@ -1128,6 +1152,63 @@ export class AssistantView extends LocalizedElement {
         }
     }
 
+    // Code input follow (ticket #5): the desktop applies the latest `code-follow` state to the
+    // newest answer's rendered code block and line. Called on every state push and re-applied
+    // after each response re-render (which resets innerHTML).
+    applyCodeFollow(state) {
+        this._codeFollow = state || null;
+        this._applyCodeFollowToDom();
+    }
+
+    _applyCodeFollowToDom() {
+        const container = this.shadowRoot?.querySelector('#responseContainer');
+        if (!container) return;
+        container.querySelectorAll('.line.follow-current').forEach(el => el.classList.remove('follow-current'));
+        container.querySelectorAll('.line.follow-diff').forEach(el => el.classList.remove('follow-diff'));
+        // Follow only the newest answer; an older response being reviewed is never highlighted.
+        if (this.showHistory || this.currentResponseIndex !== this.responses.length - 1) return;
+        const state = this._codeFollow;
+        if (!state || state.block == null) return;
+        const block = container.querySelectorAll('.code-block')[state.block];
+        if (!block) return;
+        const current = block.querySelectorAll('.line')[state.line];
+        if (current) {
+            current.classList.add('follow-current');
+            this._maybeScrollToLine(container, current);
+        }
+        for (const mismatch of state.mismatches || []) {
+            const mismatchBlock = container.querySelectorAll('.code-block')[mismatch.block];
+            const target = mismatchBlock?.querySelectorAll('.line')[mismatch.line];
+            if (target) target.classList.add('follow-diff');
+        }
+    }
+
+    _maybeScrollToLine(container, line) {
+        if (!this._codeFollowYields) return;
+        const height = container.clientHeight;
+        if (!height) return;
+        const lineTop = line.getBoundingClientRect().top - container.getBoundingClientRect().top;
+        const relative = lineTop / height;
+        // Only move when the highlighted line leaves the comfortable zone (above 10% or below 65%).
+        if (relative >= 0.1 && relative <= 0.65) return;
+        const top = Math.max(0, lineTop + container.scrollTop - height * 0.3);
+        this._autoScrolling = true;
+        // The real end of a smooth scroll can outlast any fixed timer, so finish on `scrollend` and
+        // keep the timer only as a fallback for engines that do not emit it.
+        container.addEventListener(
+            'scrollend',
+            () => {
+                this._autoScrolling = false;
+            },
+            { once: true }
+        );
+        container.scrollTo({ top, behavior: 'smooth' });
+        clearTimeout(this._autoScrollTimer);
+        this._autoScrollTimer = setTimeout(() => {
+            this._autoScrolling = false;
+        }, 1500);
+    }
+
     updateResponseContent() {
         const container = this.shadowRoot.querySelector('#responseContainer');
         if (container) {
@@ -1135,6 +1216,7 @@ export class AssistantView extends LocalizedElement {
             const renderedResponse = this.renderMarkdown(currentResponse);
             container.innerHTML = renderedResponse;
             if (this.followLatest && !this.showHistory) container.scrollTop = container.scrollHeight;
+            if (this._codeFollow) this._applyCodeFollowToDom();
             if (this.shouldAnimateResponse) {
                 this.dispatchEvent(new CustomEvent('response-animation-complete', { bubbles: true, composed: true }));
             }

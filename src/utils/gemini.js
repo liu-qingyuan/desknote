@@ -97,10 +97,49 @@ let reconnectAttempts = 0;
 const MAX_RECONNECT_ATTEMPTS = 3;
 const RECONNECT_DELAY = 2000;
 
+// Code input follow (ticket #5): the main-process brain that samples the screen while the
+// user types a written-test answer and pushes `code-follow` state to the desktop. The reader
+// self-reports platform/permission/helper unavailability, so this wiring only needs to gate on
+// the session purpose and the `codeFollow` preference.
+const { createTypingFollow } = require('./typing-follow');
+const { createScreenTextReader } = require('./screen-ocr');
+let sessionMode = null; // 'written' | 'interview' | null — the current subscription session purpose
+let typingFollow = null; // lazily created so the OCR helper is only spawned when following
+
+function getTypingFollow() {
+    if (!typingFollow) {
+        typingFollow = createTypingFollow({
+            reader: createScreenTextReader(),
+            onState: state => sendToRenderer('code-follow', state),
+        });
+    }
+    return typingFollow;
+}
+
+// Only start following in written mode with the preference on; typing-follow itself stops when
+// the markdown has no code block or the reader reports unavailable.
+function setFollowTarget(markdown) {
+    if (getPreferences().codeFollow === false) return;
+    if (sessionMode !== 'written') return;
+    getTypingFollow().setTarget(markdown);
+}
+
+function clearFollowTarget() {
+    sessionMode = null;
+    if (typingFollow) typingFollow.setTarget(null);
+}
+
 function sendToRenderer(channel, data) {
     const windows = BrowserWindow.getAllWindows();
     if (windows.length > 0) {
         windows[0].webContents.send(channel, data);
+    }
+    // Code input follow lifecycle, driven from the same summary point that fans out answers.
+    if (channel === 'subscription-response-stream' && data?.phase === 'complete' && typeof data.text === 'string') {
+        setFollowTarget(data.text);
+    } else if (channel === 'session-mode') {
+        sessionMode = data?.mode === 'written' ? 'written' : null;
+        if (typingFollow) typingFollow.setTarget(null);
     }
     // 手机提词页没有自己的键盘焦点：桌面上按滚动/翻页快捷键时，把同一条动作广播过去。
     if (['scroll-response-up', 'scroll-response-down', 'navigate-previous-response', 'navigate-next-response'].includes(channel)) {
@@ -166,6 +205,12 @@ function initializeNewSession(profile = null, customPrompt = null, resumeSession
     currentProfile = profile;
     currentCustomPrompt = customPrompt;
     console.log('New conversation session started:', currentSessionId, 'profile:', profile);
+
+    // Resuming a written-test session re-arms code follow with the latest restored answer.
+    if (resumed && profile === 'exam') {
+        const lastAnswer = [...conversationHistory].reverse().find(turn => turn.ai_response && turn.ai_response.trim());
+        if (lastAnswer) setFollowTarget(lastAnswer.ai_response);
+    }
 
     // Save initial session with profile context
     if (profile && !resumed) {
@@ -1529,6 +1574,7 @@ function setupGeminiIpcHandlers(geminiSessionRef, ipcMain = electronIpcMain) {
         ++providerGeneration;
         try {
             stopMacOSAudioCapture();
+            clearFollowTarget();
 
             if (currentProviderMode === 'cloud') {
                 closeCloud();

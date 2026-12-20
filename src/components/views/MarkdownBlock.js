@@ -132,6 +132,19 @@ export const markdownStyles = css`
         opacity: 0.6;
     }
 
+    /* Code input follow (ticket #5): the line the user is typing is highlighted; a line that
+       differs from the answer is additionally underlined in the warning colour. */
+    .markdown pre.code-lines .line.follow-current {
+        background: color-mix(in srgb, var(--accent, #60a5fa) 18%, transparent);
+        border-radius: var(--radius-sm);
+    }
+
+    .markdown pre.code-lines .line.follow-diff {
+        text-decoration: underline wavy var(--warning, #d4a017);
+        text-underline-offset: 3px;
+        text-decoration-thickness: 1.5px;
+    }
+
     .markdown pre code * {
         font-family: inherit;
     }

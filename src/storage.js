@@ -57,6 +57,8 @@ const DEFAULT_PREFERENCES = {
     // DeepSeek-style reasoning for the compatible API, chosen separately per session purpose.
     interviewThinking: false,
     writtenThinking: true,
+    // Code input follow (ticket #5): auto-highlight the answer's current code line as the user types.
+    codeFollow: true,
     answerContextTurns: 3,
     knowledgeDir: '',
 

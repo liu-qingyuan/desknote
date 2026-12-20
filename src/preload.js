@@ -128,6 +128,7 @@ contextBridge.exposeInMainWorld('deskNoteSession', {
     sendText: text => ipcRenderer.invoke('send-text-message', text),
     onPhase: callback => subscribe('subscription-request-phase', callback),
     onStream: callback => subscribe('subscription-response-stream', callback),
+    onCodeFollow: callback => subscribe('code-follow', callback),
     onNewResponse: callback => subscribe('new-response', callback),
     onUpdatedResponse: callback => subscribe('update-response', callback),
     onInitializing: callback => subscribe('session-initializing', callback),
