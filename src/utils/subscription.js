@@ -163,9 +163,12 @@ function enqueue(operation, { image = false, answerExpected = true, submission }
             if (image) pendingImages--;
             requests.delete(identity.id);
             const { context, ...reply } = result;
-            // Clear any draft before the terminal phase removes the request from the view.
-            if (reply.success) publish('complete', { text: reply.text, context });
-            else publish(phase, { error: reply.error });
+            // 回声丢弃的转录没有答案：不要发 complete 帧，否则桌面上/手机会把这条当成一条空回答
+            // 加进 responses 并切到它（看起来就是刚出的答案 2-3 秒后消失、翻页也只能翻到空白）。
+            if (!reply.echo) {
+                if (reply.success) publish('complete', { text: reply.text, context });
+                else publish(phase, { error: reply.error });
+            }
             mark(phase);
         }
         settled = true;

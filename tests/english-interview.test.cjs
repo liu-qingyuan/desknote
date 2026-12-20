@@ -203,6 +203,8 @@ test('subscription.js switches to the interview prompt and drops own-voice syste
     assert.match(source, /ENGLISH_INTERVIEW_PROMPT/);
     assert.match(source, /englishInterview && source === 'system' && require\('\.\/speech'\)\.isOwnVoice/);
     assert.match(source, /The English section must use simple, spoken English/);
+    // 回声丢弃的转录没有答案：不发 complete 帧，避免桌面/手机多出一条空回答并切过去。
+    assert.match(source, /if \(!reply\.echo\) \{[\s\S]*?publish\('complete', \{ text: reply\.text, context \}\)[\s\S]*?\}/);
 });
 
 test('gemini.js speaks the English answer on completion and stops on mode switch or close', () => {
