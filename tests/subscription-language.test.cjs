@@ -34,6 +34,8 @@ function fixture() {
             if (name === './question-images') return require('../src/utils/question-images');
             if (name === './session-purpose') return require('../src/utils/session-purpose');
             if (name === './transportLogger') return { logTransportEvent() {} };
+            if (name === './speech') return { speakAnswer() {}, isOwnVoice: () => false };
+            if (name === './english-translate') return { translateAnswer: async () => null };
             if (name === './prompts') return { getSystemPrompt: () => '' };
             throw Error(name);
         },

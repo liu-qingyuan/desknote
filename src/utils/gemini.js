@@ -151,8 +151,6 @@ function sendToRenderer(channel, data) {
     if (channel === 'subscription-response-stream' && data?.phase === 'complete' && typeof data.text === 'string') {
         if (sessionMode === 'written') lastWrittenAnswer = data.text;
         setFollowTarget(data.text);
-        // 英文面试模式：回答完成后朗读英文部分（中文部分不播、面试官问题不播）。
-        if (getPreferences().englishInterview === true && sessionMode !== 'written') require('./speech').speakAnswer(data.text);
     } else if (channel === 'session-mode') {
         sessionMode = data?.mode === 'written' ? 'written' : null;
         if (sessionMode !== 'written') lastWrittenAnswer = null;

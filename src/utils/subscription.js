@@ -43,7 +43,7 @@ async function initializeLocalSession(options, unused, profile, customPrompt) {
     englishInterview = options?.englishInterview === true && options?.sessionPurpose !== 'written';
     const purposePrompt = englishInterview ? ENGLISH_INTERVIEW_PROMPT : getPurposePrompt(options);
     const languageSuffix = englishInterview
-        ? 'The English section must use simple, spoken English; the Chinese section must be written in Chinese.'
+        ? 'Write only the English section.'
         : answerLanguage === 'auto'
           ? 'Answer in the language of the question.'
           : `Respond in ${languageName}. This is the user's explicit answer-language preference, including for questions in another language.`;
@@ -249,10 +249,30 @@ async function answer(current, { mark, publish, signal }, text, image, source = 
     });
     if (engine !== current) return { success: false, error: '会话已关闭。' };
     signal.throwIfAborted();
-    const saved = saveConversationTurn(text, result, source, Array.isArray(image) ? image : image ? [image] : []);
+    let finalText = result;
+    if (englishInterview) {
+        // 英文回答一到手就播报，不等翻译，避免中文翻译拖慢朗读。
+        require('./speech').speakAnswer(result);
+        const translation = await require('./english-translate')
+            .translateAnswer({
+                question: text,
+                english: result,
+                answerApi: current.answerApi,
+                signal,
+                onUpdate: partial => publish('partial', { text: result + '\n\n## 中文\n\n' + partial, context }),
+            })
+            .catch(() => null);
+        if (translation) finalText = result + '\n\n## 中文\n\n' + translation;
+    }
+    const saved = saveConversationTurn(text, finalText, source, Array.isArray(image) ? image : image ? [image] : []);
     if (saved.turn.images) Object.assign(context, { sessionId: saved.sessionId, images: saved.turn.images });
     sendToRenderer('update-status', '就绪');
-    return { success: true, text: result, context, model: current.answerMode === 'api' ? 'OpenAI-compatible API' : 'ChatGPT subscription / Codex' };
+    return {
+        success: true,
+        text: finalText,
+        context,
+        model: current.answerMode === 'api' ? 'OpenAI-compatible API' : 'ChatGPT subscription / Codex',
+    };
 }
 
 function sendLocalText(text) {

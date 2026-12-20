@@ -187,16 +187,16 @@ test('CustomizeView exposes an englishInterview toggle with copy and a preferenc
     assert.match(translations, /重播英文回答: 'Replay English answer'/);
 });
 
-test('session-purpose exports ENGLISH_INTERVIEW_PROMPT with the fixed two-section format', () => {
+test('session-purpose exports ENGLISH_INTERVIEW_PROMPT that only asks for the English section', () => {
     const sp = require(path.join(root, 'src/utils/session-purpose'));
     assert.equal(typeof sp.ENGLISH_INTERVIEW_PROMPT, 'string');
     assert.match(sp.ENGLISH_INTERVIEW_PROMPT, /## English/);
-    assert.match(sp.ENGLISH_INTERVIEW_PROMPT, /## 中文/);
+    assert.doesNotMatch(sp.ENGLISH_INTERVIEW_PROMPT, /## 中文/);
     assert.match(sp.ENGLISH_INTERVIEW_PROMPT, /简单/);
-    assert.match(sp.ENGLISH_INTERVIEW_PROMPT, /翻译/);
     assert.match(sp.ENGLISH_INTERVIEW_PROMPT, /不编造/);
-    assert.match(sp.ENGLISH_INTERVIEW_PROMPT, /大意/);
-    assert.match(sp.ENGLISH_INTERVIEW_PROMPT, /不要逐句或逐字翻译/);
+    assert.match(sp.ENGLISH_INTERVIEW_PROMPT, /只写英文回答本身/);
+    assert.doesNotMatch(sp.ENGLISH_INTERVIEW_PROMPT, /大意/);
+    assert.doesNotMatch(sp.ENGLISH_INTERVIEW_PROMPT, /逐句或逐字翻译/);
 });
 
 test('subscription.js switches to the interview prompt and drops own-voice system transcripts', () => {
@@ -204,17 +204,14 @@ test('subscription.js switches to the interview prompt and drops own-voice syste
     assert.match(source, /englishInterview = options\?\.englishInterview === true && options\?\.sessionPurpose !== 'written'/);
     assert.match(source, /ENGLISH_INTERVIEW_PROMPT/);
     assert.match(source, /englishInterview && source === 'system' && require\('\.\/speech'\)\.isOwnVoice/);
-    assert.match(source, /The English section must use simple, spoken English/);
+    assert.match(source, /Write only the English section\./);
     // 回声丢弃的转录没有答案：不发 complete 帧，避免桌面/手机多出一条空回答并切过去。
     assert.match(source, /if \(!reply\.echo\) \{[\s\S]*?publish\('complete', \{ text: reply\.text, context \}\)[\s\S]*?\}/);
 });
 
-test('gemini.js speaks the English answer on completion and stops on mode switch or close', () => {
+test('gemini.js no longer speaks on completion; it still stops speech on mode switch and close', () => {
     const source = read('src/utils/gemini.js');
-    assert.match(
-        source,
-        /getPreferences\(\)\.englishInterview === true && sessionMode !== 'written'\) require\('\.\/speech'\)\.speakAnswer\(data\.text\)/
-    );
+    assert.doesNotMatch(source, /englishInterview === true && sessionMode !== 'written'\) require\('\.\/speech'\)\.speakAnswer\(data\.text\)/);
     assert.match(source, /require\('\.\/speech'\)\.stop\?\.\(\)/);
     assert.match(source, /function clearFollowTarget\(\) \{[\s\S]*?require\('\.\/speech'\)\.stop\?\.\(\)/);
 });
@@ -238,4 +235,201 @@ test('english interview mode forces English ASR in the subscription engine and c
     assert.match(geminiSource, /const asrLanguage = prefs\.englishInterview === true \? 'English' : prefs\.asrLanguage;/);
     assert.match(geminiSource, /bailianLanguage: \{ Chinese: 'zh', English: 'en' \}\[asrLanguage\]/);
     assert.match(geminiSource, /tencentEngineModel: prefs\.englishInterview === true \? '16k_en' : prefs\.tencentEngineModel/);
+});
+
+// ── 两步翻译（英语回答 + 独立翻译请求） ──
+
+function loadEnglishTranslate({ configure, answer } = {}) {
+    const file = path.join(root, 'src/utils/english-translate.js');
+    const module = { exports: {} };
+    const calls = [];
+    const context = {
+        module,
+        exports: module.exports,
+        require(name) {
+            if (name === './answer-api')
+                return {
+                    configureAnswerApi: (...args) => {
+                        calls.push(['configure', ...args]);
+                        return configure ? configure(...args) : { provider: 'deepseek', model: 'm' };
+                    },
+                    answerWithApi: async (...args) => {
+                        calls.push(['answer', ...args]);
+                        return answer(...args);
+                    },
+                };
+            throw new Error(name);
+        },
+    };
+    vm.runInNewContext(fs.readFileSync(file, 'utf8'), context);
+    return { translateAnswer: module.exports.translateAnswer, calls };
+}
+
+test('translateAnswer asks for a full two-line translation, passes question + english, and streams updates', async () => {
+    const updates = [];
+    const signal = {};
+    const answerApi = { provider: 'deepseek', baseUrl: 'https://x.example', apiKey: 'k', model: 'm' };
+    const { translateAnswer, calls } = loadEnglishTranslate({
+        answer: async (config, messages, image, sig, onUpdate) => {
+            onUpdate?.('部分译文');
+            onUpdate?.('**问题翻译**：请介绍自己。');
+            return '**问题翻译**：请介绍自己。\n\n**回答翻译**：我是一名工程师。';
+        },
+    });
+    const result = await translateAnswer({
+        question: 'Tell me about yourself.',
+        english: 'I am an engineer.',
+        answerApi,
+        signal,
+        onUpdate: partial => updates.push(partial),
+    });
+    assert.equal(result, '**问题翻译**：请介绍自己。\n\n**回答翻译**：我是一名工程师。');
+    assert.deepEqual(updates, ['部分译文', '**问题翻译**：请介绍自己。']);
+
+    const configureArgs = calls.find(([kind]) => kind === 'configure').slice(1);
+    assert.equal(configureArgs.length, 1);
+    const configArg = configureArgs[0];
+    assert.equal(configArg.provider, 'deepseek');
+    assert.equal(configArg.baseUrl, 'https://x.example');
+    assert.equal(configArg.apiKey, 'k');
+    assert.equal(configArg.model, 'm');
+    assert.equal(configArg.thinking, false);
+
+    const answerArgs = calls.find(([kind]) => kind === 'answer').slice(1);
+    const [config, messages, image, sig, onUpdate] = answerArgs;
+    assert.equal(config.provider, 'deepseek');
+    assert.equal(image, undefined);
+    assert.equal(sig, signal);
+    assert.equal(typeof onUpdate, 'function');
+    assert.equal(messages.length, 2);
+    assert.equal(messages[0].role, 'system');
+    assert.match(messages[0].content, /\*\*问题翻译\*\*/);
+    assert.match(messages[0].content, /\*\*回答翻译\*\*/);
+    assert.match(messages[0].content, /完整、忠实、通顺/);
+    assert.equal(messages[1].role, 'user');
+    assert.match(messages[1].content, /Tell me about yourself\./);
+    assert.match(messages[1].content, /I am an engineer\./);
+});
+
+test('translateAnswer returns null when configure fails or no API is configured or the call throws', async () => {
+    const throwing = loadEnglishTranslate({
+        configure: () => {
+            throw new Error('请填写有效的回答 API Base URL。');
+        },
+        answer: async () => '不会到达',
+    });
+    assert.equal(await throwing.translateAnswer({ question: 'q', english: 'e', answerApi: {} }), null);
+    assert.equal(await throwing.translateAnswer({ question: 'q', english: 'e' }), null);
+
+    const failing = loadEnglishTranslate({
+        answer: async () => {
+            throw new Error('回答 API 返回 HTTP 500');
+        },
+    });
+    assert.equal(
+        await failing.translateAnswer({
+            question: 'q',
+            english: 'e',
+            answerApi: { provider: 'deepseek', baseUrl: 'https://x', apiKey: 'k', model: 'm' },
+        }),
+        null
+    );
+});
+
+// ── subscription.answer 英文面试分支 ──
+
+function loadSubscriptionAnswer({ translation = '**问题翻译**：请介绍自己。\n\n**回答翻译**：我是一名工程师。', fail = false } = {}) {
+    const events = [];
+    const speechCalls = [];
+    const translateCalls = [];
+    const answerApi = { provider: 'deepseek', baseUrl: 'https://x.example', apiKey: 'k', model: 'm' };
+    class Engine {
+        constructor() {
+            this.answerApi = answerApi;
+            this.answerMode = 'api';
+        }
+        async start() {
+            this.ready = true;
+        }
+        stop() {}
+        async answer(text, options) {
+            options.onUpdate?.('## English\nI am an engineer.');
+            return '## English\nI am an engineer.';
+        }
+    }
+    const context = {
+        module: { exports: {} },
+        AbortController,
+        Buffer,
+        Date,
+        Map,
+        Promise,
+        require(name) {
+            if (name === 'node:crypto') return require(name);
+            if (name === './subscription-core') return { SubscriptionEngine: Engine, pcm24kToWav: b => b };
+            if (name === './gemini')
+                return {
+                    sendToRenderer: (...e) => events.push(e),
+                    initializeNewSession: () => [],
+                    saveConversationTurn: (t, r) => ({ sessionId: 's', turn: { text: r } }),
+                };
+            if (name === './question-images') return require('../src/utils/question-images');
+            if (name === './session-purpose') return require('../src/utils/session-purpose');
+            if (name === './transportLogger') return { logTransportEvent() {} };
+            if (name === './speech') return { speakAnswer: text => speechCalls.push(text) };
+            if (name === './english-translate')
+                return {
+                    translateAnswer: ({ question, english, answerApi: api, signal, onUpdate }) => {
+                        translateCalls.push({ question, english, answerApi: api, signal });
+                        onUpdate?.('**问题翻译**：请介绍自己。');
+                        return fail ? Promise.resolve(null) : Promise.resolve(translation);
+                    },
+                };
+            throw Error(name);
+        },
+    };
+    vm.runInNewContext(fs.readFileSync(path.join(root, 'src/utils/subscription.js'), 'utf8'), context);
+    return { api: context.module.exports, events, speechCalls, translateCalls, answerApi };
+}
+
+test('subscription.answer speaks English first, then appends the translation to the complete frame', async () => {
+    const f = loadSubscriptionAnswer();
+    await f.api.initializeLocalSession({ englishInterview: true, asrLanguage: 'auto' }, null, 'interview', '');
+    const result = await f.api.sendLocalText('Tell me about yourself.');
+    assert.equal(result.success, true);
+    assert.deepEqual(f.speechCalls, ['## English\nI am an engineer.']);
+    assert.equal(f.translateCalls.length, 1);
+    assert.equal(f.translateCalls[0].question, 'Tell me about yourself.');
+    assert.equal(f.translateCalls[0].english, '## English\nI am an engineer.');
+    assert.deepEqual(f.translateCalls[0].answerApi, f.answerApi);
+
+    const complete = f.events.find(([event, payload]) => event === 'subscription-response-stream' && payload.phase === 'complete');
+    assert.equal(complete[1].text, '## English\nI am an engineer.\n\n## 中文\n\n**问题翻译**：请介绍自己。\n\n**回答翻译**：我是一名工程师。');
+    // 英文段先行、译文流式追加在同一回答下方。
+    assert.ok(
+        f.events.some(
+            ([event, payload]) =>
+                event === 'subscription-response-stream' && payload.phase === 'partial' && payload.text === '## English\nI am an engineer.'
+        )
+    );
+    assert.ok(
+        f.events.some(
+            ([event, payload]) =>
+                event === 'subscription-response-stream' &&
+                payload.phase === 'partial' &&
+                payload.text === '## English\nI am an engineer.\n\n## 中文\n\n**问题翻译**：请介绍自己。'
+        )
+    );
+    f.api.closeLocalSession();
+});
+
+test('subscription.answer keeps the English answer alone when the translation request fails', async () => {
+    const f = loadSubscriptionAnswer({ fail: true });
+    await f.api.initializeLocalSession({ englishInterview: true }, null, 'interview', '');
+    const result = await f.api.sendLocalText('Tell me about yourself.');
+    assert.equal(result.success, true);
+    assert.deepEqual(f.speechCalls, ['## English\nI am an engineer.']);
+    const complete = f.events.find(([event, payload]) => event === 'subscription-response-stream' && payload.phase === 'complete');
+    assert.equal(complete[1].text, '## English\nI am an engineer.');
+    f.api.closeLocalSession();
 });

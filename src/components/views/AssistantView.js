@@ -301,6 +301,7 @@ export class AssistantView extends LocalizedElement {
         answerLanguage: { type: String },
         asrLanguage: { type: String },
         hideCandidateTranscript: { type: Boolean },
+        englishInterview: { type: Boolean },
         isSubmittingSpeech: { state: true },
         currentResponseIndex: { type: Number },
         selectedProfile: { type: String },
@@ -404,6 +405,29 @@ export class AssistantView extends LocalizedElement {
 
     renderMarkdown(content) {
         return this.wrapWordsInSpans(renderMarkdown(content));
+    }
+
+    handleWordHover(event) {
+        if (!this.englishInterview) return;
+        const span = event.target.closest?.('[data-word]');
+        if (!span) return;
+        const word = span.textContent.replace(/[^A-Za-z'-]/g, '');
+        if (!word || word.length < 2) return;
+        clearTimeout(this._wordSpeakTimer);
+        this._wordSpeakTimer = setTimeout(() => this.speakWord(word), 200);
+    }
+
+    handleWordHoverOut() {
+        clearTimeout(this._wordSpeakTimer);
+    }
+
+    speakWord(word) {
+        if (!window.speechSynthesis) return;
+        const utterance = new SpeechSynthesisUtterance(word);
+        utterance.lang = 'en-US';
+        utterance.rate = 0.95;
+        window.speechSynthesis.cancel();
+        window.speechSynthesis.speak(utterance);
     }
 
     wrapWordsInSpans(html) {
@@ -590,6 +614,7 @@ export class AssistantView extends LocalizedElement {
 
     disconnectedCallback() {
         super.disconnectedCallback();
+        clearTimeout(this._wordSpeakTimer);
         this._stopWaveformAnimation();
         for (const unsubscribe of this._assistantSubscriptions || []) unsubscribe();
         window.removeEventListener('question-thumbnails-changed', this._questionThumbnailsChanged);
@@ -1370,6 +1395,8 @@ export class AssistantView extends LocalizedElement {
                 style=${this.showHistory ? 'display:none' : ''}
                 @scroll=${this.handleAnswerScroll}
                 @click=${copyCodeFromClick}
+                @mouseover=${this.handleWordHover}
+                @mouseout=${this.handleWordHoverOut}
             ></div>
             ${
                 this.showHistory
