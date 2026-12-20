@@ -53,10 +53,12 @@ test('cancel an active stream: one turn starts, it closes promptly, and it is no
     assert.equal(closed, 1);
     assert.equal(cancelled, true);
 });
-test('code practice default asks for a short plan, readable working code, focused comments and pitfalls; custom prompts survive', () => {
+test('written default is answer-first: only the final answer for choice questions and only complete code for coding questions', () => {
     const prompt = DEFAULT_PURPOSE_PROMPTS.written;
-    for (const expected of ['2–4 个短步骤', '可运行的完整代码', '平台习惯', '只用基础语法', '简短注释', '空间复杂度', '易错点'])
+    for (const expected of ['只输出最终答案', '只输出一份可运行的完整代码', '平台习惯', '只用基础语法', '简短注释'])
         assert.ok(prompt.includes(expected), expected);
+    for (const gone of ['先用一两句点明核心思路', '再列 2–4 个短步骤', '最后用一行给出时间与空间复杂度', '选择题说明选项与理由'])
+        assert.ok(!prompt.includes(gone), gone);
     const previous = prompt.split('\n')[0];
     assert.equal(getPurposePrompt({ sessionPurpose: 'written', writtenPrompt: previous }), prompt);
     assert.equal(getPurposePrompt({ sessionPurpose: 'written', writtenPrompt: '我的自定义提示词' }), '我的自定义提示词');

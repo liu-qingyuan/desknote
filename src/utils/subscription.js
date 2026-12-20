@@ -64,6 +64,20 @@ async function initializeLocalSession(options, unused, profile, customPrompt) {
         const turns = initializeNewSession(options?.sessionPurpose === 'written' ? 'exam' : profile, customPrompt, resumeId);
         // A resumed session continues with its earlier answers as context (trimmed to the configured turns).
         for (const turn of turns) if (turn.transcription && turn.ai_response) current.addHistory(turn.transcription, turn.ai_response);
+        // 从历史记录恢复会话时,手机提词页也要跟着恢复同一场对话(而不是开局先被 session-initializing 清空、
+        // 只等下一题)。把恢复的轮次打包成一条事件推过去,手机端整份重建两份列表;只占一条回放,
+        // 不会把原本 80 条的回放窗口刷掉。过滤条件跟桌面 handleStart 里的 responses 一致。
+        if (resumeId) {
+            const restored = turns
+                .filter(turn => turn.ai_response)
+                .map((turn, index) => ({
+                    id: `restore-${index + 1}`,
+                    text: turn.ai_response,
+                    question: turn.transcription || '',
+                    screenshot: turn.source === 'image',
+                }));
+            if (restored.length) require('./teleprompter').broadcast('conversation-restored', { turns: restored });
+        }
         return true;
     } catch (error) {
         failed = true;

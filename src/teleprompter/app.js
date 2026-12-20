@@ -54,6 +54,9 @@ const STRINGS = {
         copyCode: '复制',
         copied: '已复制',
         copyFailed: '复制失败',
+        fullscreen: '全屏',
+        exitFullscreen: '退出全屏',
+        installHint: 'iPad 上可通过 分享 → 添加到主屏幕 获得全屏',
     },
     en: {
         pairTitle: 'Connect to desktop',
@@ -86,6 +89,9 @@ const STRINGS = {
         copyCode: 'Copy',
         copied: 'Copied',
         copyFailed: 'Copy failed',
+        fullscreen: 'Fullscreen',
+        exitFullscreen: 'Exit fullscreen',
+        installHint: 'On iPad, use Share → Add to Home Screen for fullscreen',
     },
 };
 
@@ -133,6 +139,8 @@ const dom = {
     refreshBtn: document.getElementById('refreshBtn'),
     pauseBtn: document.getElementById('pauseBtn'),
     endBtn: document.getElementById('endBtn'),
+    fullscreenBtn: document.getElementById('fullscreenBtn'),
+    installHint: document.getElementById('installHint'),
     splitView: document.getElementById('splitView'),
     feedBrief: document.getElementById('feedBrief'),
     feedDetail: document.getElementById('feedDetail'),
@@ -468,6 +476,32 @@ function upsertEntry(mode, id, text, question) {
     return entry;
 }
 
+// 从历史记录恢复的整场对话：把桌面推来的轮次变成手机的两份列表，形状与实时回答一致。
+// 笔试只铺详细那一列；面试时截图轮在精要里用固定标签（和实时截图回答 upsertScreenshotBrief 一致）。
+function restoredEntries(turns) {
+    const briefs = [];
+    const details = [];
+    const written = isWritten();
+    const list = Array.isArray(turns) ? turns : [];
+    for (const turn of list) {
+        const id = String(turn && turn.id);
+        const question = (turn && turn.question) || '';
+        const text = (turn && turn.text) || '';
+        details.push({ id, question, text, final: true, error: false, open: false, questionFinal: true });
+        if (written) continue;
+        briefs.push({
+            id,
+            question: turn && turn.screenshot ? S.shotQuestion : question,
+            text,
+            final: true,
+            error: false,
+            open: false,
+            questionFinal: true,
+        });
+    }
+    return { briefs, details };
+}
+
 // 回答到达时优先收养刚流式出来的问题占位块——它本来就是这个问题的块,复用后问题不会先消失再重画一遍。
 // 收养只是把占位块的 id 换成答案的 id,并把 blockEls 里的键一起挪过去,同一个 DOM 节点留在原地。
 function claimEntry(mode, id, text, question) {
@@ -611,6 +645,20 @@ function applyEvent({ channel, data }) {
             return;
         }
 
+        // 桌面从历史记录恢复了一场会话：整场对话一次推过来，手机把两份列表整份换成同一份，
+        // 跟桌面一样看到恢复的那场对话（而不是开局被 session-initializing 清空后空屏等下一题）。
+        // 整份重建天然幂等，重连回放同一条也不会重复。
+        case 'conversation-restored': {
+            const restored = restoredEntries(data && data.turns);
+            state.briefs = restored.briefs;
+            state.details = restored.details;
+            state.pendingQuestion = '';
+            state.pendingQuestionFinal = false;
+            state.following = true;
+            rebuild();
+            return;
+        }
+
         case 'transcription-update':
         case 'transcription-final':
             // 笔试没有转录。
@@ -624,8 +672,11 @@ function applyEvent({ channel, data }) {
         case 'new-response':
         case 'update-response': {
             if (!data) return;
-            const entry = claimEntry('brief', String(data.turnId), data.text || '', state.pendingQuestion);
-            updateBlock('brief', entry);
+            const id = String(data.turnId);
+            // 手机这边之前没见过这一轮 → 新回答开始了,和桌面一样把视线带回最新并恢复跟随。
+            const isNew = !findEntry('brief', id);
+            const entry = claimEntry('brief', id, data.text || '', state.pendingQuestion);
+            updateBlock('brief', entry, isNew);
             return;
         }
 
@@ -641,8 +692,11 @@ function applyEvent({ channel, data }) {
         case 'new-detail-response':
         case 'update-detail-response': {
             if (!data) return;
-            const entry = claimEntry('detail', String(data.detailId), data.text || '', data.question || state.pendingQuestion);
-            updateBlock('detail', entry);
+            const detailId = String(data.detailId);
+            // 截图新题、笔试新题都走这里：新的一轮一开始就跳到它，不等用户手动去翻。
+            const isNew = !findEntry('detail', detailId);
+            const entry = claimEntry('detail', detailId, data.text || '', data.question || state.pendingQuestion);
+            updateBlock('detail', entry, isNew);
             // 截图作答带 screenshot 标记:手机端也把它并进精要(桌面端一直只让它进详情面板)。
             if (data.screenshot) upsertScreenshotBrief(data.turnSeq, data.text || '', false, false);
             return;
@@ -783,7 +837,7 @@ function upsertNode(mode, entry) {
     return node;
 }
 
-function updateBlock(mode, entry) {
+function updateBlock(mode, entry, reveal = false) {
     if (state.screen !== 'stage') return;
     // 单栏时只画当前模式那一份,双栏时两份都画;feedFor 在这两种情形下各自给出该进的容器或 null。
     const parent = feedFor(mode);
@@ -792,6 +846,10 @@ function updateBlock(mode, entry) {
     const placeholder = parent.firstElementChild;
     if (placeholder && placeholder.classList.contains('empty')) parent.innerHTML = '';
 
+    // 新一轮答案到达时,不管之前是否往上翻过(手机上调过导航横线/滚动过就会丢掉跟随),
+    // 都把跟随拉回来并锛到最新一条——桌面 applySubscriptionStream 每次新回答也是这么重置 _followLatest 的,
+    // 两边看到的是同一轮。后续的流式更新不算新一轮,不会抢走用户往上翻后的位置。
+    if (reveal) state.following = true;
     upsertNode(mode, entry);
     syncNav();
     if (state.following) anchorToLast();
@@ -1303,6 +1361,44 @@ function renderPause() {
     dom.pauseBtn.setAttribute('aria-label', state.paused ? 'Resume' : 'Pause');
 }
 
+// ---------- 全屏 ----------
+
+// 只有 iPad Safari(WebKit)支持 documentElement.requestFullscreen;iPhone 上拿不到任何 API,按钮直接不露出来。
+const supportsFullscreen = Boolean(document.documentElement.requestFullscreen);
+
+// 是否已在真全屏(或 PWA standalone 里,工具栏已隐去,不必再点)。fullscreenchange 里跟着实际状态拨图标。
+function isFullscreen() {
+    return Boolean(document.fullscreenElement);
+}
+
+function renderFullscreen() {
+    const full = isFullscreen();
+    dom.fullscreenBtn.classList.toggle('fullscreen', full);
+    dom.fullscreenBtn.setAttribute('aria-label', full ? S.exitFullscreen : S.fullscreen);
+}
+
+function toggleFullscreen() {
+    if (!supportsFullscreen) return;
+    if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+    } else {
+        document.documentElement.requestFullscreen().catch(() => {});
+    }
+}
+
+// iPhone 上 requestFullscreen 不存在,按钮保持隐藏;touch 且未 standalone 时在配对页给一行「添加到主屏幕」引导。
+function setupFullscreen() {
+    // 按钮在 HTML 里带内联 display:none(和 refresh/pause 同一套),内联样式压过 hidden 属性,
+    // 必须直接改 style.display 才能让它露出来。
+    dom.fullscreenBtn.style.display = supportsFullscreen ? 'inline-flex' : 'none';
+    document.addEventListener('fullscreenchange', renderFullscreen);
+    dom.fullscreenBtn.addEventListener('click', toggleFullscreen);
+
+    const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
+    const touch = window.matchMedia?.('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+    dom.installHint.hidden = standalone || !touch;
+}
+
 // ---------- 启动 ----------
 
 // 跟随基准锚在「导航那一栏」(单栏就是唯一那栏,双栏是左栏):滚右栏不改判「是否仍在跟随」,只把左栏带过去。
@@ -1383,8 +1479,10 @@ paneFraction = readFraction();
 applySplit(state.split);
 updateModeButtons();
 renderPause();
+setupFullscreen();
 
 localize();
+renderFullscreen();
 if (state.token) {
     showStage();
     connect();

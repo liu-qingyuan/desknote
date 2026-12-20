@@ -137,6 +137,13 @@ app.whenReady().then(async () => {
         },
     });
     setupGeneralIpcHandlers();
+    // 手机提词服务默认开启：重启（Cmd+Shift+R 或重开 app）后服务自动就在，手机提词页用同一个长效令牌
+    // 自己重连，不用先回主页点一次按钮。用户手动点过「停止」则记在 config 里，下次启动不自动起。
+    if (storage.getConfig().teleprompterEnabled !== false) {
+        require('./utils/teleprompter')
+            .startTeleprompter()
+            .catch(error => console.warn('[Teleprompter] auto start failed:', error));
+    }
 });
 
 app.on('window-all-closed', () => {
@@ -175,8 +182,12 @@ function setupGeneralIpcHandlers() {
         return true;
     });
     ipcMain.handle('phone:status', () => phone.getStatus());
-    ipcMain.handle('phone:start', () => phone.startTeleprompter());
+    ipcMain.handle('phone:start', () => {
+        storage.updateConfig('teleprompterEnabled', true);
+        return phone.startTeleprompter();
+    });
     ipcMain.handle('phone:stop', async () => {
+        storage.updateConfig('teleprompterEnabled', false);
         phone.stopTeleprompter();
         return phone.getStatus();
     });

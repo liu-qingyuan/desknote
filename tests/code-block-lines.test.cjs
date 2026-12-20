@@ -42,6 +42,16 @@ test('blank lines at the edges of a block get no guide', () => {
     assert.match(html, /<code><span class="line"><\/span>\n<span class="line">x = 1<\/span>/);
 });
 
+test('long code lines and long text soft-wrap inside the panel, keeping one line number per logical line', () => {
+    const source = fs.readFileSync(path.join(__dirname, '../src/components/views/MarkdownBlock.js'), 'utf8');
+    // 正文里的长串要在容器内折行
+    assert.match(source, /\.markdown \{\s*overflow-wrap: anywhere;/);
+    // 代码块：pre 软换行，不再只靠横向滚动
+    assert.match(source, /\.markdown pre \{[\s\S]*?white-space: pre-wrap;[\s\S]*?overflow-wrap: anywhere;[\s\S]*?\}/);
+    // 行号仍然挂在每条逻辑行的 ::before 上，软换出来的续行不会多出行号
+    assert.match(source, /\.markdown pre\.code-lines \.line::before \{\s*content: counter\(line\);/);
+});
+
 test('the code text inside a block is exactly the original code, so copying keeps its format', () => {
     const code = 'while s:\n    x = 1\n\n\ty = "<a>"\nprint(x)';
     const html = renderCodeBlock(code);

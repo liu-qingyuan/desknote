@@ -5,10 +5,11 @@ const { test } = require('node:test'),
     path = require('node:path'),
     vm = require('node:vm');
 async function fixture(platform = 'darwin', options = {}) {
-    const calls = { dockHidden: 0, trays: [], window: [] },
+    const calls = { dockHidden: 0, trays: [], window: [], phoneStarts: 0, phoneStops: 0 },
         events = new Map(),
         handlers = new Map(),
-        prefs = { providerMode: 'subscription', uiLanguage: 'zh-CN', ...options.prefs };
+        prefs = { providerMode: 'subscription', uiLanguage: 'zh-CN', ...options.prefs },
+        config = { teleprompterEnabled: true, ...options.config };
     const win = {
         webContents: { send() {} },
         setIgnoreMouseEvents() {},
@@ -47,6 +48,10 @@ async function fixture(platform = 'darwin', options = {}) {
     const storage = {
         initializeStorage() {},
         getPreferences: () => prefs,
+        getConfig: () => config,
+        updateConfig: (key, value) => {
+            config[key] = value;
+        },
         getKeybinds: () => null,
         updatePreference: (key, value) => {
             prefs[key] = value;
@@ -93,7 +98,17 @@ async function fixture(platform = 'darwin', options = {}) {
                           : n === './utils/storage-ipc'
                             ? require('../src/utils/storage-ipc')
                             : n === './utils/teleprompter'
-                              ? { setCommandHandler() {}, stopTeleprompter() {} }
+                              ? {
+                                    setCommandHandler() {},
+                                    stopTeleprompter() {
+                                        calls.phoneStops++;
+                                    },
+                                    startTeleprompter() {
+                                        calls.phoneStarts++;
+                                        return Promise.resolve({ running: true });
+                                    },
+                                    getStatus: () => ({ running: calls.phoneStarts > calls.phoneStops }),
+                                }
                               : n === './utils/media-permissions'
                                 ? require('../src/utils/media-permissions')
                                 : n === './utils/localai' || n === './utils/subscription'
@@ -210,4 +225,23 @@ test('hidden startup falls back to a visible icon if recovery registration fails
         (await f.handlers.get('set-menu-bar-visible')({ sender: f.win.webContents, senderFrame: f.win.webContents.mainFrame }, 'false')).success,
         false
     );
+});
+
+test('phone teleprompter starts automatically on launch so a restarted app reconnects phones', async () => {
+    const f = await fixture();
+    assert.equal(f.calls.phoneStarts, 1, 'teleprompter server auto-starts by default');
+});
+
+test('teleprompter stays stopped after the user stops it, and start/stop persist the choice', async () => {
+    const fromUi = f => ({ sender: f.win.webContents, senderFrame: f.win.webContents.mainFrame });
+    const f = await fixture('darwin', { config: { teleprompterEnabled: true } });
+    assert.equal(f.calls.phoneStarts, 1);
+    await f.handlers.get('phone:stop')(fromUi(f));
+    assert.equal(f.calls.phoneStops, 1);
+    // 新一次启动不再自动起
+    const stopped = await fixture('darwin', { config: { teleprompterEnabled: false } });
+    assert.equal(stopped.calls.phoneStarts, 0);
+    // 手动点启动后又会自动起
+    await stopped.handlers.get('phone:start')(fromUi(stopped));
+    assert.equal(stopped.calls.phoneStarts, 1);
 });

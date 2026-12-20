@@ -1,0 +1,15 @@
+{
+    "name": "提词器",
+    "short_name": "提词",
+    "description": "局域网提词器：连接桌面端，在 iPad 上全屏显示实时回答。",
+    "lang": "zh-CN",
+    "start_url": ".",
+    "scope": ".",
+    "display": "standalone",
+    "background_color": "#1d2021",
+    "theme_color": "#1d2021",
+    "icons": [
+        { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+        { "src": "/icon-180.png", "sizes": "180x180", "type": "image/png", "purpose": "any" }
+    ]
+}

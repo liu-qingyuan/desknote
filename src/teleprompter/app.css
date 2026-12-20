@@ -61,7 +61,8 @@ body {
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 24px;
+    /* standalone + black-translucent 下内容会伸进状态栏,配对页同样需要把安全区留出来。 */
+    padding: calc(env(safe-area-inset-top) + 24px) 24px calc(env(safe-area-inset-bottom) + 24px);
 }
 
 .pair-card {
@@ -123,6 +124,14 @@ body {
     margin: 0;
     font-size: 14px;
     color: var(--danger);
+}
+
+/* iPad 上非 standalone 时给一行「添加到主屏幕」引导,小字、不抢配对输入的视线。 */
+.install-hint {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--text-muted);
 }
 
 /* ---------- stage ---------- */
@@ -319,6 +328,24 @@ body {
 }
 
 #pauseBtn.paused .icon-play {
+    display: block;
+}
+
+/* 全屏/退出全屏共用一颗按钮:默认露出进入全屏图标,加上 .fullscreen 换成退出图标。 */
+#fullscreenBtn svg {
+    width: 16px;
+    height: 16px;
+}
+
+#fullscreenBtn .icon-exit {
+    display: none;
+}
+
+#fullscreenBtn.fullscreen .icon-enter {
+    display: none;
+}
+
+#fullscreenBtn.fullscreen .icon-exit {
     display: block;
 }
 
@@ -522,7 +549,9 @@ body {
     font-size: var(--a-font-size);
     line-height: 1.55;
     color: var(--text-primary);
+    /* 和桌面端一致：长串/长行在容器边缘折行，不横向溢出。 */
     word-break: break-word;
+    overflow-wrap: anywhere;
     user-select: text;
 }
 
@@ -556,6 +585,9 @@ body {
 
 .answer pre {
     overflow-x: auto;
+    /* 超长代码行软换行；行号来自 .line::before(每条逻辑行一个)，换出来的续行不多出行号。 */
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
     padding: 12px;
     background: var(--bg-elevated);
     border: 1px solid var(--border);

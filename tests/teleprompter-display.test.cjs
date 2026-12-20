@@ -54,6 +54,13 @@ test('phone code text stays identical so copying keeps indentation and tabs', ()
     assert.equal(text, code);
 });
 
+test('phone answer and code blocks soft-wrap long lines without adding line numbers', () => {
+    assert.match(css, /\.answer \{[\s\S]*?overflow-wrap: anywhere;/);
+    assert.match(css, /\.answer pre \{[\s\S]*?white-space: pre-wrap;[\s\S]*?overflow-wrap: anywhere;/);
+    // 行号仍在每条逻辑行的 ::before 上，软换行的续行不会多出行号
+    assert.match(css, /\.answer pre\.code-lines \.line::before \{\s*content: counter\(line\);/);
+});
+
 test('phone page keeps the screen awake on load and falls back to a muted looping video', () => {
     assert.match(app, /function showStage\(\) \{[\s\S]*?keepAwake\(\);[\s\S]*?rebuild\(\);/);
     assert.match(app, /navigator\.wakeLock/);

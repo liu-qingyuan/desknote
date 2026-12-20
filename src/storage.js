@@ -11,6 +11,8 @@ const DEFAULT_CONFIG = {
     layout: 'normal',
     teleprompterPort: 8765,
     teleprompterToken: '',
+    // 手机提词服务默认随 app 启动；用户手动点「停止」后记为 false，下次启动不再自动起。
+    teleprompterEnabled: true,
     geminiLiveModel: 'gemini-3.1-flash-live-preview',
     groqModel: 'qwen/qwen3.6-27b',
     groqImageModel: 'qwen/qwen3.6-27b',

@@ -2,6 +2,11 @@ import { html, css, LitElement } from '../../assets/lit-core-2.7.4.min.js';
 
 // One Markdown look for answers: the live answer view and history both render through here.
 export const markdownStyles = css`
+    /* 正文里的长串（长 URL、超长标识符、一大行不带空格的文字）在窄窗口下也要挤进容器，不要顶出一条横向滚动条。 */
+    .markdown {
+        overflow-wrap: anywhere;
+    }
+
     .markdown h1,
     .markdown h2,
     .markdown h3,
@@ -69,6 +74,10 @@ export const markdownStyles = css`
         padding: var(--space-md);
         overflow-x: auto;
         margin: 0.8em 0;
+        /* 超长代码行在容器边缘软换行，不再横向滚动；行号来自 .line::before（每条逻辑行一个），
+           换出来的续行不会多出行号。 */
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
     }
 
     .markdown pre code {

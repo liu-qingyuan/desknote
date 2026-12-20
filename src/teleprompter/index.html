@@ -4,6 +4,12 @@
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
         <meta name="color-scheme" content="dark" />
+        <!-- PWA:添加到主屏幕后以 standalone 全屏运行(iPad Safari 的 toolbar 才会真正隐去)。 -->
+        <link rel="manifest" href="/manifest.json" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+        <meta name="apple-mobile-web-app-title" content="提词器" />
+        <link rel="apple-touch-icon" href="/icon-180.png" />
         <title>提词 / Teleprompter</title>
         <link rel="stylesheet" href="/app.css" />
         <!-- 桌面当前主题的令牌,由提词服务按渲染端推来的值动态生成;排在 app.css 之后,同名令牌以它为准。 -->
@@ -17,6 +23,7 @@
                 <input id="code" class="code-input" inputmode="numeric" pattern="[0-9]*" autocomplete="off" maxlength="6" placeholder="••••••" />
                 <button id="pairBtn" class="primary" data-i18n="pairBtn"></button>
                 <p id="pairError" class="error" hidden></p>
+                <p id="installHint" class="install-hint" data-i18n="installHint" hidden></p>
             </div>
         </section>
 
@@ -62,6 +69,44 @@
                                 <path d="M18.36 6.64a9 9 0 1 1-12.73 0" />
                                 <line x1="12" y1="2" x2="12" y2="12" />
                             </g>
+                        </svg>
+                    </button>
+                    <!-- 全屏/退出全屏:iPad Safari 支持 requestFullscreen,配合 PWA 的 standalone 模式。
+                         两个图标都在,由 .fullscreen 决定显示哪一个。 -->
+                    <button id="fullscreenBtn" style="display: none" class="icon-btn" aria-label="Fullscreen">
+                        <svg
+                            class="icon-enter"
+                            xmlns="http://www.w3.org/2000/svg"
+                            width="16"
+                            height="16"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                        >
+                            <path d="M8 3H5a2 2 0 0 0-2 2v3" />
+                            <path d="M21 8V5a2 2 0 0 0-2-2h-3" />
+                            <path d="M3 16v3a2 2 0 0 0 2 2h3" />
+                            <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
+                        </svg>
+                        <svg
+                            class="icon-exit"
+                            xmlns="http://www.w3.org/2000/svg"
+                            width="16"
+                            height="16"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                        >
+                            <path d="M8 3v3a2 2 0 0 1-2 2H3" />
+                            <path d="M21 8h-3a2 2 0 0 1-2-2V3" />
+                            <path d="M3 16h3a2 2 0 0 1 2 2v3" />
+                            <path d="M16 21v-3a2 2 0 0 1 2-2h3" />
                         </svg>
                     </button>
                 </div>

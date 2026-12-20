@@ -76,6 +76,8 @@ const FORWARDED_CHANNELS = new Set([
     'update-status',
     'session-initializing',
     'session-mode',
+    // 从历史记录恢复会话时整场对话一次推过去(只占一条回放)。
+    'conversation-restored',
     'scroll-response-up',
     'scroll-response-down',
     'navigate-previous-response',
@@ -91,6 +93,9 @@ const STATIC_ROUTES = {
     '/app.js': { file: '../teleprompter/app.js', type: 'text/javascript; charset=utf-8' },
     '/app.css': { file: '../teleprompter/app.css', type: 'text/css; charset=utf-8' },
     '/wake.mp4': { file: '../teleprompter/wake.mp4', type: 'video/mp4' },
+    '/manifest.json': { file: '../teleprompter/manifest.json', type: 'application/manifest+json; charset=utf-8' },
+    '/icon-512.png': { file: '../teleprompter/icon-512.png', type: 'image/png' },
+    '/icon-180.png': { file: '../teleprompter/icon-180.png', type: 'image/png' },
     '/marked.min.js': { file: '../assets/marked-4.3.0.min.js', type: 'text/javascript; charset=utf-8' },
 };
 
