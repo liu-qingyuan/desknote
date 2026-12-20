@@ -54,7 +54,8 @@ async function initializeLocalSession(options, unused, profile, customPrompt) {
             : '') +
         '\n' +
         languageSuffix;
-    asrLanguage = ['auto', 'Chinese', 'English'].includes(options?.asrLanguage) ? options.asrLanguage : 'auto';
+    // 英文面试模式下语音识别固定用英文：中英混合自动识别会把英文听成中文谐音。
+    asrLanguage = englishInterview ? 'English' : ['auto', 'Chinese', 'English'].includes(options?.asrLanguage) ? options.asrLanguage : 'auto';
     sendToRenderer('session-initializing', true);
     let failed = false;
     try {

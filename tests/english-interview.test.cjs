@@ -228,3 +228,12 @@ test('all three keybind surfaces default speakAnswer to Cmd+Shift+S on macOS', (
     assert.match(customize, /\{ key: 'speakAnswer', name: this\.t\('重播英文回答'\), description: '' \}/);
     assert.match(help, /\[this\.t\('重播英文回答'\), this\.keybinds\.speakAnswer\]/);
 });
+
+test('english interview mode forces English ASR in the subscription engine and cloud speech settings', () => {
+    const subscription = read('src/utils/subscription.js');
+    const geminiSource = read('src/utils/gemini.js');
+    assert.match(subscription, /englishInterview\s*\n?\s*\? 'English'/);
+    assert.match(geminiSource, /const asrLanguage = prefs\.englishInterview === true \? 'English' : prefs\.asrLanguage;/);
+    assert.match(geminiSource, /bailianLanguage: \{ Chinese: 'zh', English: 'en' \}\[asrLanguage\]/);
+    assert.match(geminiSource, /tencentEngineModel: prefs\.englishInterview === true \? '16k_en' : prefs\.tencentEngineModel/);
+});

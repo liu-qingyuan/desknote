@@ -1310,6 +1310,8 @@ function setupGeminiIpcHandlers(geminiSessionRef, ipcMain = electronIpcMain) {
         const windows = process.platform === 'win32';
         const answerMode = ['api', 'none'].includes(prefs.answerMode) ? prefs.answerMode : 'codex';
         const speechProvider = ['bailian', 'tencent'].includes(prefs.speechProvider) ? prefs.speechProvider : 'local';
+        // 英文面试模式下语音识别固定用英文（云端也走英文模型），避免中英混合自动识别把英文听成中文谐音。
+        const asrLanguage = prefs.englishInterview === true ? 'English' : prefs.asrLanguage;
         return startLocalProvider('subscription', [
             {
                 ...options,
@@ -1328,13 +1330,13 @@ function setupGeminiIpcHandlers(geminiSessionRef, ipcMain = electronIpcMain) {
                     bailianApiKey: credentials.bailianApiKey || '',
                     bailianWsUrl: prefs.bailianWsUrl,
                     bailianModel: prefs.bailianModel,
-                    bailianLanguage: { Chinese: 'zh', English: 'en' }[prefs.asrLanguage] || '',
+                    bailianLanguage: { Chinese: 'zh', English: 'en' }[asrLanguage] || '',
                     tencentCredentials: {
                         appId: credentials.tencentAppId || '',
                         secretId: credentials.tencentSecretId || '',
                         secretKey: credentials.tencentSecretKey || '',
                     },
-                    tencentEngineModel: prefs.tencentEngineModel,
+                    tencentEngineModel: prefs.englishInterview === true ? '16k_en' : prefs.tencentEngineModel,
                 },
                 answerApi: {
                     ...answerProviderSettings(prefs, credentials),

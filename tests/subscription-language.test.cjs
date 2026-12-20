@@ -109,3 +109,11 @@ test('only the selected purpose prompt plus labelled personal/company context re
         f.api.closeLocalSession();
     }
 });
+
+test('english interview mode forces English ASR language even when asrLanguage is auto', async () => {
+    const { api, calls } = fixture();
+    await api.initializeLocalSession({ englishInterview: true, asrLanguage: 'auto' }, null, 'interview', '');
+    await api.transcribeWav(Buffer.alloc(48000), true);
+    assert.equal(calls.languages[0], 'English');
+    api.closeLocalSession();
+});
