@@ -567,6 +567,68 @@ body {
     padding: 0;
 }
 
+.answer .code-block {
+    position: relative;
+}
+
+.answer .copy-code {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    padding: 2px 8px;
+    font-family: var(--font);
+    font-size: 11px;
+    color: var(--text-secondary);
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    user-select: none;
+    opacity: 0.8;
+}
+
+.answer .copy-code:active {
+    opacity: 1;
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.answer pre.code-lines {
+    tab-size: 4;
+    line-height: 1.6;
+}
+
+.answer pre.code-lines code {
+    counter-reset: line;
+}
+
+.answer pre.code-lines .line {
+    counter-increment: line;
+}
+
+/* 行号由 CSS 生成，复制代码时不会被选中。 */
+.answer pre.code-lines .line::before {
+    content: counter(line);
+    display: inline-block;
+    min-width: 2.5ch;
+    margin-right: 1.5ch;
+    text-align: right;
+    color: var(--text-muted);
+    opacity: 0.6;
+}
+
+.answer pre code * {
+    font-family: inherit;
+}
+
+/* 每个缩进层级一条虚线导引，和桌面端代码块同款。 */
+.answer pre.code-lines .guide {
+    display: inline-block;
+    height: 1.6em;
+    vertical-align: top;
+    background: repeating-linear-gradient(to bottom, var(--border-strong) 0 2px, transparent 2px 5px) left top / 1px 100% no-repeat;
+}
+
 .answer a {
     color: var(--link-color);
 }

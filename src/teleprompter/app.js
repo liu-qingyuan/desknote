@@ -51,6 +51,9 @@ const STRINGS = {
         shotSendBtn: '截图并发送',
         cacheBtn: '截图进入缓存',
         shotQuestion: '截图',
+        copyCode: '复制',
+        copied: '已复制',
+        copyFailed: '复制失败',
     },
     en: {
         pairTitle: 'Connect to desktop',
@@ -80,6 +83,9 @@ const STRINGS = {
         shotSendBtn: 'Screenshot & send',
         cacheBtn: 'Screenshot to cache',
         shotQuestion: 'Screenshot',
+        copyCode: 'Copy',
+        copied: 'Copied',
+        copyFailed: 'Copy failed',
     },
 };
 
@@ -181,18 +187,103 @@ function clearToken() {
     }
 }
 
+// 与桌面端 MarkdownBlock 同一套代码块渲染：行号、每个缩进层级一条虚线导引、行首空白原样保留。
+const escapeHtml = text => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+function renderCodeBlock(code) {
+    const lines = String(code).replace(/\n$/, '').split('\n');
+    const indentOf = line => line.match(/^[ \t]*/)[0];
+    const columns = text => [...text].reduce((col, ch) => (ch === '\t' ? col + 4 - (col % 4) : col + 1), 0);
+    const depth = lines.map(line => (line.trim() ? columns(indentOf(line)) : -1));
+    const sizes = depth.filter(size => size > 0);
+    const unit = sizes.length && sizes.every(size => size % 4 === 0) ? 4 : sizes.length ? Math.min(8, Math.max(2, Math.min(...sizes))) : 4;
+    const guides = indent => {
+        let out = '';
+        let chunk = '';
+        let col = 0;
+        for (const ch of indent) {
+            chunk += ch;
+            col = ch === '\t' ? col + 4 - (col % 4) : col + 1;
+            if (col % unit === 0) {
+                out += '<span class="guide">' + chunk + '</span>';
+                chunk = '';
+            }
+        }
+        return out + chunk;
+    };
+    const body = lines
+        .map((line, index) => {
+            let content;
+            if (depth[index] >= 0) {
+                const indent = indentOf(line);
+                content = guides(indent) + escapeHtml(line.slice(indent.length));
+            } else {
+                let before = index - 1;
+                while (before >= 0 && depth[before] < 0) before--;
+                let after = index + 1;
+                while (after < lines.length && depth[after] < 0) after++;
+                const width = before >= 0 && after < lines.length ? Math.min(depth[before], depth[after]) : 0;
+                content = ('<span class="guide" style="width: ' + unit + 'ch"></span>').repeat(Math.floor(width / unit));
+            }
+            return '<span class="line">' + content + '</span>';
+        })
+        .join('\n');
+    return (
+        '<div class="code-block"><button type="button" class="copy-code" data-i18n="copyCode">' +
+        esc(S.copyCode) +
+        '</button><pre class="code-lines"><code>' +
+        body +
+        '</code></pre></div>\n'
+    );
+}
+
 function md(text) {
     if (window.marked) {
         try {
+            const renderer = new window.marked.Renderer();
+            renderer.code = code => renderCodeBlock(code);
             // sanitize:true 把裸 HTML 转义、清掉 javascript: 类 URL：回答是模型输出，这里又直接 innerHTML，
             // 不消毒就是一条现成的 XSS 通道；手机页虽无 node 权限，但能窃取配对令牌。silent 抑制废弃警告。
-            window.marked.setOptions({ breaks: true, gfm: true, sanitize: true, silent: true });
-            return window.marked.parse(text || '');
+            return window.marked.parse(text || '', { breaks: true, gfm: true, sanitize: true, silent: true, renderer });
         } catch {
             return esc(text);
         }
     }
     return esc(text);
+}
+
+async function handleCopyCode(event) {
+    const button = event.target.closest?.('.copy-code');
+    if (!button) return;
+    const code = button.closest('.code-block')?.querySelector('pre code');
+    if (!code) return;
+    let ok = false;
+    try {
+        if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(code.textContent);
+            ok = true;
+        }
+    } catch {
+        ok = false;
+    }
+    if (!ok) {
+        try {
+            const area = document.createElement('textarea');
+            area.value = code.textContent;
+            area.setAttribute('readonly', '');
+            area.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';
+            document.body.appendChild(area);
+            area.select();
+            ok = document.execCommand('copy');
+            area.remove();
+        } catch {
+            ok = false;
+        }
+    }
+    button.textContent = ok ? S.copied : S.copyFailed;
+    setTimeout(() => {
+        button.textContent = S.copyCode;
+    }, 1500);
 }
 
 // ---------- 配对 ----------
@@ -226,6 +317,7 @@ function showStage() {
     state.screen = 'stage';
     dom.pairing.hidden = true;
     dom.stage.hidden = false;
+    keepAwake();
     rebuild();
 }
 
@@ -250,7 +342,6 @@ async function tryPair(code) {
             applyLang(serverLang);
             showStage();
             connect();
-            keepAwake();
             return;
         }
 
@@ -924,18 +1015,67 @@ function setViewMode(mode) {
 
 // ---------- 屏幕常亮 ----------
 
-// http://192.168.x.x 不是安全上下文,navigator.wakeLock 通常不存在,那就什么都做不了——不套循环静音视频的
-// hack(那个在不同机型上并不可靠,反而更难排查)。拿得到就申请,页面重新可见时再申请一次。
-async function keepAwake() {
-    if (!navigator.wakeLock) return;
-    try {
-        await navigator.wakeLock.request('screen');
-    } catch {
-        return;
+// 局域网 http://192.168.x.x 不是安全上下文，很多手机浏览器没有 navigator.wakeLock；能用就先申请
+// Screen Wake Lock，拿不到或被拒绝时退回循环播放的无声音频轨 1 秒小视频（/wake.mp4）。
+let wakeLock = null;
+let wakeVideo = null;
+let keepAwakeBound = false;
+
+function startWakeVideo() {
+    if (!wakeVideo) {
+        wakeVideo = document.createElement('video');
+        wakeVideo.muted = true;
+        wakeVideo.setAttribute('muted', '');
+        wakeVideo.playsInline = true;
+        wakeVideo.setAttribute('playsinline', '');
+        wakeVideo.setAttribute('aria-hidden', 'true');
+        wakeVideo.loop = true;
+        wakeVideo.preload = 'auto';
+        wakeVideo.src = '/wake.mp4';
+        wakeVideo.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none;z-index:-1;';
+        document.body.appendChild(wakeVideo);
     }
-    document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') navigator.wakeLock.request('screen').catch(() => {});
-    });
+    const attempt = wakeVideo.play();
+    if (attempt && typeof attempt.catch === 'function') attempt.catch(() => {});
+}
+
+async function requestWakeLock() {
+    if (document.visibilityState !== 'visible' || !navigator.wakeLock) return false;
+    try {
+        if (!wakeLock || wakeLock.released) {
+            wakeLock = await navigator.wakeLock.request('screen');
+            wakeLock.addEventListener('release', () => {
+                wakeLock = null;
+                if (document.visibilityState === 'visible') setTimeout(refreshWakeLock, 0);
+            });
+        }
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+async function refreshWakeLock() {
+    const locked = await requestWakeLock();
+    if (!locked) startWakeVideo();
+    else if (wakeVideo && !wakeVideo.paused) wakeVideo.pause();
+}
+
+function keepAwake() {
+    if (!keepAwakeBound) {
+        keepAwakeBound = true;
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') void refreshWakeLock();
+        });
+        // 部分手机浏览器要求用户手势后才允许无声视频播放或申请常亮。
+        const unlock = () => {
+            if (!wakeLock) startWakeVideo();
+            void refreshWakeLock();
+        };
+        document.addEventListener('pointerdown', unlock, { passive: true });
+        document.addEventListener('touchstart', unlock, { passive: true });
+    }
+    void refreshWakeLock();
 }
 
 // ---------- 设置 ----------
@@ -1202,6 +1342,7 @@ dom.shotBtn.addEventListener('click', () => sendCommand('screenshot'));
 // 笔试专有:只抓一帧攒进桌面缓存,不发送。长题目分几屏时先把上半部分存起来,最后再一次性「截图并发送」。
 dom.cacheBtn.addEventListener('click', () => sendCommand('screenshot-to-cache'));
 
+document.addEventListener('click', handleCopyCode);
 dom.settingsBtn.addEventListener('click', openSettings);
 dom.settingsBack.addEventListener('click', closeSettings);
 dom.heightRange.addEventListener('input', () => setDisplayHeight(dom.heightRange.value));

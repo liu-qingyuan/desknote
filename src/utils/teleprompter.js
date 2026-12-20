@@ -90,6 +90,7 @@ const STATIC_ROUTES = {
     '/index.html': { file: '../teleprompter/index.html', type: 'text/html; charset=utf-8' },
     '/app.js': { file: '../teleprompter/app.js', type: 'text/javascript; charset=utf-8' },
     '/app.css': { file: '../teleprompter/app.css', type: 'text/css; charset=utf-8' },
+    '/wake.mp4': { file: '../teleprompter/wake.mp4', type: 'video/mp4' },
     '/marked.min.js': { file: '../assets/marked-4.3.0.min.js', type: 'text/javascript; charset=utf-8' },
 };
 
