@@ -107,7 +107,7 @@ function load({ platform = 'darwin', permission = 'granted', bitmaps, responses,
 test('sample() returns OCR lines with text and normalized box on a real (stubbed) macOS frame', async () => {
     const f = load();
     const result = await f.reader.sample();
-    assert.deepEqual(plain(result), { lines: [LINE] });
+    assert.deepEqual(plain(result), { lines: [LINE], changedBox: null });
     assert.equal(f.fake.spawns.length, 1, 'one resident helper process');
     // warm-up frame first, then the real frame
     assert.equal(f.fake.requests.length, 2);
@@ -117,7 +117,7 @@ test('sample() returns OCR lines with text and normalized box on a real (stubbed
 test('an unchanged frame returns { unchanged: true } and does not re-run OCR', async () => {
     const f = load({ bitmaps: [Buffer.from([7, 7, 7])] });
     const first = await f.reader.sample();
-    assert.deepEqual(plain(first), { lines: [LINE] });
+    assert.deepEqual(plain(first), { lines: [LINE], changedBox: null });
     const second = await f.reader.sample();
     assert.deepEqual(plain(second), { unchanged: true });
     assert.equal(f.fake.requests.length, 2, 'warm-up + one real frame only; no second OCR request');
@@ -125,8 +125,8 @@ test('an unchanged frame returns { unchanged: true } and does not re-run OCR', a
 
 test('a changed frame re-runs OCR while keeping the single resident helper', async () => {
     const f = load({ bitmaps: [Buffer.from([1]), Buffer.from([2])] });
-    assert.deepEqual(plain(await f.reader.sample()), { lines: [LINE] });
-    assert.deepEqual(plain(await f.reader.sample()), { lines: [LINE] });
+    assert.deepEqual(plain(await f.reader.sample()), { lines: [LINE], changedBox: null });
+    assert.deepEqual(plain(await f.reader.sample()), { lines: [LINE], changedBox: null });
     assert.equal(f.fake.spawns.length, 1, 'helper is spawned exactly once across frames');
 });
 
@@ -166,4 +166,39 @@ test('capture returning no frame returns { unavailable: "permission" }', async (
     const f = load({});
     f.electron.desktopCapturer.getSources = async () => [];
     assert.deepEqual(plain(await f.reader.sample()), { unavailable: 'permission' });
+});
+
+// diffBoundingBox is a pure seam, unit-tested directly with small same-size RGBA buffers.
+const { diffBoundingBox } = require('../src/utils/screen-ocr.js');
+
+function bitmap(width, height, paint) {
+    const buf = Buffer.alloc(width * height * 4);
+    for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+            const i = (y * width + x) * 4;
+            if (paint(x, y)) {
+                buf[i] = 255;
+                buf[i + 1] = 255;
+                buf[i + 2] = 255;
+            }
+        }
+    }
+    return buf;
+}
+
+test('diffBoundingBox reports the normalized bounding box of changed pixels', () => {
+    const width = 10;
+    const height = 10;
+    const before = bitmap(width, height, () => false);
+    const after = bitmap(width, height, (x, y) => x >= 4 && x <= 6 && y >= 4 && y <= 6);
+    assert.deepEqual(diffBoundingBox(before, after, width, height), { x: 0.4, y: 0.4, w: 0.4, h: 0.4 });
+});
+
+test('diffBoundingBox returns null when nothing changed or buffers are incomparable', () => {
+    const width = 4;
+    const height = 4;
+    const a = bitmap(width, height, () => false);
+    assert.equal(diffBoundingBox(a, Buffer.from(a), width, height), null);
+    assert.equal(diffBoundingBox(a, Buffer.from([1, 2, 3]), width, height), null);
+    assert.equal(diffBoundingBox(null, a, width, height), null);
 });

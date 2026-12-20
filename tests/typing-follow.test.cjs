@@ -198,3 +198,39 @@ test('dispose stops sampling', async () => {
     assert.equal(reader.samples.length, 0);
     assert.equal(states.length, 1, 'only the setTarget reset');
 });
+
+// An Enter onto a new, still empty line does not change the OCR text; only the pixels move below
+// the last visible line. The geometry advance must push the highlight to the next answer line and
+// then stay put on the caret blink.
+test('pressing Enter onto an empty line advances via the pixel changed box', async () => {
+    const line0 = { text: 'const a = 1;', box: { x: 0, y: 0.1, w: 0.5, h: 0.05 } };
+    const caret = { x: 0.2, y: 0.18, w: 0.02, h: 0.02 };
+    const reader = makeReader([
+        { lines: [line0], changedBox: null }, // baseline
+        { lines: [line0], changedBox: caret }, // Enter: pixels move below line 0, text unchanged
+        { lines: [line0], changedBox: caret }, // caret blink confirms the same advance
+        { lines: [line0], changedBox: caret }, // further blink: no new advance
+    ]);
+    const { follow, states } = makeFollow(reader);
+    follow.setTarget('```js\nconst a = 1;\nconst b = 2;\n```');
+    for (let i = 0; i < 4; i++) await follow.tick();
+    assert.deepEqual(states, [
+        { block: null, line: null, mismatches: [] },
+        { block: 0, line: 1, mismatches: [] },
+    ]);
+    follow.dispose();
+});
+
+test('a same-line edit (tab/space) does not advance the highlight', async () => {
+    const line0 = { text: 'const a = 1;', box: { x: 0, y: 0.1, w: 0.5, h: 0.05 } };
+    const reader = makeReader([
+        { lines: [line0], changedBox: null }, // baseline
+        { lines: [line0], changedBox: { x: 0.3, y: 0.12, w: 0.01, h: 0.01 } }, // tab on the same line
+        { lines: [line0], changedBox: { x: 0.31, y: 0.12, w: 0.01, h: 0.01 } },
+    ]);
+    const { follow, states } = makeFollow(reader);
+    follow.setTarget('```js\nconst a = 1;\nconst b = 2;\n```');
+    for (let i = 0; i < 3; i++) await follow.tick();
+    assert.deepEqual(states, [{ block: null, line: null, mismatches: [] }]);
+    follow.dispose();
+});

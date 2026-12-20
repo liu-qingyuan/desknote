@@ -1,6 +1,6 @@
 const { test } = require('node:test'),
     assert = require('node:assert/strict'),
-    { alignFrame, normalize, similarity, findChangedLines, matchLine } = require('../src/utils/code-align.js');
+    { alignFrame, normalize, similarity, findChangedLines, matchLine, advanceOnGeometry } = require('../src/utils/code-align.js');
 
 const frame = texts => texts.map((text, i) => ({ text, box: { x: 0, y: i * 20, width: 800, height: 18 } }));
 
@@ -86,4 +86,54 @@ test('alignFrame is pure: repeated calls agree and inputs are not mutated', () =
     const second = alignFrame({ prev, curr, blocks: [twoSum] });
     assert.deepEqual(first, second);
     assert.equal(JSON.stringify({ prev, curr, blocks: [twoSum] }), before);
+});
+
+test('a weak in-window hit does not block a clearly stronger global match', () => {
+    const block = {
+        lines: [
+            'def f():',
+            '    a = 1',
+            '    abcdef',
+            '    b = 2',
+            '    c = 3',
+            '    d = 4',
+            '    e = 5',
+            '    f = 6',
+            '    g = 7',
+            '    h = 8',
+            '    abcdefghij',
+        ],
+    };
+    // prevState is near the 0.6 candidate `abcdef`; the exact match lives outside the old window.
+    assert.deepEqual(matchLine('    abcdefghij', [block], { block: 0, line: 2 }), { block: 0, line: 10, similarity: 1 });
+});
+
+test('a repeated short closing line is disambiguated by surrounding context order', () => {
+    const block = { lines: ['def f():', '    return a', '}', '', 'def g():', '    return b', '}'] };
+    const prev = frame(['def g():', '    return b']);
+    const curr = frame(['def g():', '    return b', '}']);
+    assert.deepEqual(alignFrame({ prev, curr, blocks: [block] }), { block: 0, line: 6, mismatches: [] });
+});
+
+test('a new line whose text equals an existing previous line still counts as changed', () => {
+    assert.deepEqual(findChangedLines(frame(['a', '}']), frame(['a', '}', '}'])), [2]);
+});
+
+test('advanceOnGeometry maps a changed box below the last line to the next answer line', () => {
+    const blocks = [{ lines: ['const a = 1;', 'const b = 2;', ''] }];
+    const curr = [{ text: 'const a = 1;', box: { x: 0, y: 0.1, w: 0.5, h: 0.05 } }];
+    const changedBox = { x: 0.2, y: 0.18, w: 0.02, h: 0.02 };
+    assert.deepEqual(advanceOnGeometry({ curr, changedBox, blocks, prevState: { block: 0, line: 0 } }), { block: 0, line: 1, mismatches: [] });
+});
+
+test('advanceOnGeometry ignores a same-line change and a caret blink on the advanced line', () => {
+    const blocks = [{ lines: ['const a = 1;', 'const b = 2;'] }];
+    const curr = [{ text: 'const a = 1;', box: { x: 0, y: 0.1, w: 0.5, h: 0.05 } }];
+    // Inside the last line (tab/space on the same line): no advance.
+    assert.equal(advanceOnGeometry({ curr, changedBox: { x: 0.1, y: 0.12, w: 0.02, h: 0.02 }, blocks, prevState: { block: 0, line: 0 } }), null);
+    // Below the line but under the minY guard (blink on the already-advanced line): no advance.
+    assert.equal(
+        advanceOnGeometry({ curr, changedBox: { x: 0.2, y: 0.18, w: 0.02, h: 0.02 }, blocks, prevState: { block: 0, line: 0 }, minY: 0.2 }),
+        null
+    );
 });

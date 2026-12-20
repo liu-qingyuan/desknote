@@ -17,7 +17,7 @@
 // when it changes, clear (block=null) on a miss, and stop sampling when the reader reports
 // unavailable. No Electron access: the reader is injected, so this module stays unit-testable.
 
-const { alignFrame, findChangedLines } = require('./code-align');
+const { alignFrame, findChangedLines, advanceOnGeometry } = require('./code-align');
 
 // Extract fenced code blocks (``` or ~~~) in document order. Each block is
 // { lines: string[] } with the same split as the renderer's renderCodeBlock:
@@ -60,6 +60,7 @@ function createTypingFollow({ reader, onState, intervalMs } = {}) {
         emitted: null, // last confirmed position { block, line } | null
         candidate: null, // { block, line, mismatches } awaiting a second confirming frame
         lastPayload: null, // JSON of the last emitted payload, for change-only emission
+        advanceY: null, // normalized y of the last geometry-based advance (caret blink guard)
     };
 
     const emptyPayload = () => ({ block: null, line: null, mismatches: [] });
@@ -75,6 +76,7 @@ function createTypingFollow({ reader, onState, intervalMs } = {}) {
         state.prevOcr = null;
         state.emitted = null;
         state.candidate = null;
+        state.advanceY = null;
     }
 
     function stop() {
@@ -116,13 +118,26 @@ function createTypingFollow({ reader, onState, intervalMs } = {}) {
         }
         const prev = state.prevOcr;
         state.prevOcr = curr;
-        // No changed line means no typing activity: keep the current highlight.
-        if (!findChangedLines(prev, curr).length) return;
 
-        const hit = alignFrame({ prev, curr, blocks: state.blocks, prevState: state.emitted });
+        const changedBox = result.changedBox || null;
+        const changedIndices = findChangedLines(prev, curr);
+
+        let hit = null;
+        if (changedIndices.length) {
+            // A real text change: align it to the answer. Any text activity resets the geometry guard.
+            state.advanceY = null;
+            hit = alignFrame({ prev, curr, blocks: state.blocks, prevState: state.emitted });
+        } else if (changedBox) {
+            // No OCR text change but the pixels moved (Enter/Tab onto a new, still empty line):
+            // map the changed region to the next answer line, guarded against caret blinks.
+            hit = geometricHit(curr, changedBox);
+        }
+
+        if (!hit) return; // nothing worth acting on: keep the current highlight
         if (hit.block == null) {
             // A changed line that cannot be mapped back to the answer: clear the highlight.
             state.candidate = null;
+            state.advanceY = null;
             emit(emptyPayload());
             return;
         }
@@ -134,6 +149,27 @@ function createTypingFollow({ reader, onState, intervalMs } = {}) {
         } else {
             state.candidate = { block: hit.block, line: hit.line, mismatches: hit.mismatches };
         }
+    }
+
+    // Geometry-only advance: returns the next answer line when the changed pixels sit below the
+    // last visible OCR line (a new, still empty line), or null for a same-line edit / caret blink.
+    function geometricHit(curr, changedBox) {
+        const unguarded = advanceOnGeometry({ curr, changedBox, blocks: state.blocks, prevState: state.emitted });
+        if (!unguarded) return null;
+        // A pending candidate on the same line confirms even while the caret blinks in place.
+        if (state.candidate && state.candidate.block === unguarded.block && state.candidate.line === unguarded.line) {
+            return unguarded;
+        }
+        // Otherwise a new advance must move the caret visibly further down; a blink on an
+        // already-advanced empty line stays put (minY guard, keyed off the line height).
+        if (state.advanceY != null) {
+            const last = curr.length ? curr[curr.length - 1] : null;
+            const lineH = last && last.box ? last.box.h : 0.02;
+            const midY = changedBox.y + (changedBox.h || 0) / 2;
+            if (midY < state.advanceY + lineH * 0.6) return null;
+        }
+        state.advanceY = changedBox.y + (changedBox.h || 0) / 2;
+        return unguarded;
     }
 
     function setTarget(markdown) {

@@ -4,7 +4,12 @@
 //
 // Contract: createScreenTextReader() -> { sample() }. sample() resolves to one
 // of:
-//   { lines: [{ text, box }] }        — OCR rows from the captured screen frame
+//   { lines: [{ text, box }], changedBox } — OCR rows plus the normalized bounding box
+//                                (x,y,w,h, top-left origin) of pixels that differ from the
+//                                previous frame (null on the first frame or when the bitmap
+//                                cannot be compared). `changedBox` locates the caret / newly
+//                                entered line even when the OCR text did not change (empty or
+//                                indent-only lines).
 //   { unchanged: true }                — pixel fingerprint matches the last frame
 //   { unavailable: 'permission' }      — no screen-recording permission / capture failed
 //   { unavailable: 'platform' }        — not macOS
@@ -32,6 +37,32 @@ function fingerprint(buffer) {
     return crypto.createHash('sha256').update(buffer).digest('hex');
 }
 
+// Normalized bounding box of the pixels that differ between two same-size RGBA/BGRA bitmaps.
+// Sampled on a 2-pixel stride: coarse enough to stay cheap, fine enough to locate the caret or
+// a newly entered line. Returns null when the buffers are not comparable or nothing changed.
+function diffBoundingBox(prevBuf, currBuf, width, height) {
+    const stride = 2;
+    const expected = width * height * 4;
+    if (!prevBuf || !currBuf || prevBuf.length !== currBuf.length || currBuf.length < expected) return null;
+    let minX = width;
+    let minY = height;
+    let maxX = -1;
+    let maxY = -1;
+    for (let y = 0; y < height; y += stride) {
+        for (let x = 0; x < width; x += stride) {
+            const i = (y * width + x) * 4;
+            if (prevBuf[i] !== currBuf[i] || prevBuf[i + 1] !== currBuf[i + 1] || prevBuf[i + 2] !== currBuf[i + 2]) {
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (y < minY) minY = y;
+                if (y > maxY) maxY = y;
+            }
+        }
+    }
+    if (maxX < 0) return null;
+    return { x: minX / width, y: minY / height, w: (maxX - minX + stride) / width, h: (maxY - minY + stride) / height };
+}
+
 function createScreenTextReader(options = {}) {
     const timeoutMs = Number.isFinite(options.timeoutMs) ? options.timeoutMs : 20000;
     const captureTimeoutMs = Number.isFinite(options.captureTimeoutMs) ? options.captureTimeoutMs : 10000;
@@ -41,6 +72,7 @@ function createScreenTextReader(options = {}) {
         warming: null, // Promise<boolean> | null
         ready: false,
         lastFingerprint: null,
+        lastBitmap: null, // raw bitmap of the last captured frame, for the pixel diff
         outstanding: null, // { resolve, timer } | null — one in-flight OCR request
         stdoutBuffer: '',
     };
@@ -150,9 +182,13 @@ function createScreenTextReader(options = {}) {
             desktopCapturer.getSources({ types: ['screen'], thumbnailSize }).then(sources => {
                 const source = sources.find(item => item.display_id === String(display.id)) || (sources.length === 1 ? sources[0] : null);
                 if (!source || source.thumbnail.isEmpty()) return null;
+                const bitmap = source.thumbnail.toBitmap();
                 return {
                     jpeg: source.thumbnail.toJPEG(90),
-                    fingerprint: fingerprint(source.thumbnail.toBitmap()),
+                    bitmap,
+                    width: thumbnailSize.width,
+                    height: thumbnailSize.height,
+                    fingerprint: fingerprint(bitmap),
                 };
             }),
             timeout,
@@ -173,15 +209,18 @@ function createScreenTextReader(options = {}) {
         if (!frame) return { unavailable: 'permission' };
 
         if (frame.fingerprint === state.lastFingerprint) return { unchanged: true };
+
+        const changedBox = diffBoundingBox(state.lastBitmap, frame.bitmap, frame.width, frame.height);
         state.lastFingerprint = frame.fingerprint;
+        state.lastBitmap = frame.bitmap;
 
         const result = await request(frame.jpeg);
         if (!result || !Array.isArray(result.lines)) return { unavailable: 'helper' };
 
-        return { lines: result.lines };
+        return { lines: result.lines, changedBox };
     }
 
     return { sample };
 }
 
-module.exports = { createScreenTextReader };
+module.exports = { createScreenTextReader, diffBoundingBox };
