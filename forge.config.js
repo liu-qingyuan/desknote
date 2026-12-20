@@ -12,7 +12,7 @@ module.exports = {
             NSAudioCaptureUsageDescription: 'Transcribe selected system audio locally.',
         },
         ignore: [/^\/work($|\/)/, /^\/tests($|\/)/, /^\/docs($|\/)/, /^\/src\/offer($|\/)/],
-        extraResource: ['./src/assets/SystemAudioDump'],
+        extraResource: ['./src/assets/SystemAudioDump', './src/assets/desknote-ocr'],
         name: 'Desknote',
         icon: 'src/assets/desk-note',
         // use `security find-identity -v -p codesigning` to find your identity
