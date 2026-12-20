@@ -139,7 +139,6 @@ function clearFollowTarget() {
     sessionMode = null;
     lastWrittenAnswer = null;
     if (typingFollow) typingFollow.setTarget(null);
-    require('./speech').stop?.();
 }
 
 function sendToRenderer(channel, data) {
@@ -155,7 +154,6 @@ function sendToRenderer(channel, data) {
         sessionMode = data?.mode === 'written' ? 'written' : null;
         if (sessionMode !== 'written') lastWrittenAnswer = null;
         if (typingFollow) typingFollow.setTarget(null);
-        require('./speech').stop?.();
     }
     // 手机提词页没有自己的键盘焦点：桌面上按滚动/翻页快捷键时，把同一条动作广播过去。
     if (['scroll-response-up', 'scroll-response-down', 'navigate-previous-response', 'navigate-next-response'].includes(channel)) {

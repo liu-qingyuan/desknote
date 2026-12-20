@@ -251,8 +251,6 @@ async function answer(current, { mark, publish, signal }, text, image, source = 
     signal.throwIfAborted();
     let finalText = result;
     if (englishInterview) {
-        // 英文回答一到手就播报，不等翻译，避免中文翻译拖慢朗读。
-        require('./speech').speakAnswer(result);
         const translation = await require('./english-translate')
             .translateAnswer({
                 question: text,
@@ -324,8 +322,6 @@ function transcribeWav(wav, ask = false, source = 'file') {
                 return { success: false, error };
             }
             if (isSpeakerEcho(transcript, source)) return { success: true, transcript: '', echo: true };
-            if (englishInterview && source === 'system' && require('./speech').isOwnVoice(transcript, source))
-                return { success: true, transcript: '', echo: true };
             sendToRenderer('subscription-transcript', { text: transcript, source });
             if (ask) return { ...(await answerOrSaveSpeech(current, request, transcript, source)), transcript };
             sendToRenderer('update-status', '本地转写完成');
@@ -404,7 +400,6 @@ function startCloudSpeech(current, { speechSettings: settings, inputMode }) {
                 },
                 onSentence: (text, final) => {
                     if (!active() || !final || isSpeakerEcho(text, source)) return;
-                    if (englishInterview && source === 'system' && require('./speech').isOwnVoice(text, source)) return;
                     sendToRenderer('subscription-transcript', { text, source });
                     const answerExpected = current.answerMode !== 'none' && !(source === 'mic' && inputMode === 'both');
                     void enqueue((client, request) => answerOrSaveSpeech(client, request, text, source), { answerExpected });

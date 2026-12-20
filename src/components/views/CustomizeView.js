@@ -461,7 +461,6 @@ export class CustomizeView extends LocalizedElement {
             cancelAnswer: isMac ? 'Cmd+Shift+X' : 'Ctrl+Shift+X',
             restartApplication: isMac ? 'Cmd+Alt+R' : 'Ctrl+Alt+R',
             switchAnswerProvider: isMac ? 'Cmd+Shift+D' : 'Ctrl+Shift+D',
-            speakAnswer: isMac ? 'Cmd+Shift+S' : 'Ctrl+Shift+S',
         };
     }
 
@@ -485,7 +484,6 @@ export class CustomizeView extends LocalizedElement {
             { key: 'submitQuestionScreenshots', name: this.t('提交长题全部截图'), description: '' },
             { key: 'cancelAnswer', name: this.t('中断当前回答'), description: '' },
             { key: 'switchAnswerProvider', name: this.t('切换回答 API（DeepSeek / Claude）'), description: '' },
-            { key: 'speakAnswer', name: this.t('重播英文回答'), description: '' },
             { key: 'toggleSessionHistory', name: this.t('当前会话历史'), description: '' },
             { key: 'resumeLatest', name: this.t('回到最新并自动跟随'), description: '' },
             { key: 'scrollInputsUp', name: this.t('输入记录向上翻页'), description: '' },

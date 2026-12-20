@@ -368,7 +368,6 @@ function getDefaultKeybinds() {
         cancelAnswer: isMac ? 'Cmd+Shift+X' : 'Ctrl+Shift+X',
         restartApplication: isMac ? 'Cmd+Alt+R' : 'Ctrl+Alt+R',
         switchAnswerProvider: isMac ? 'Cmd+Shift+D' : 'Ctrl+Shift+D',
-        speakAnswer: isMac ? 'Cmd+Shift+S' : 'Ctrl+Shift+S',
     };
 }
 
@@ -432,7 +431,6 @@ function updateGlobalShortcuts(keybinds, mainWindow, sendToRenderer, geminiSessi
         quitApplication: () => require('electron').app.quit(),
         restartApplication: () => restartApplication(),
         switchAnswerProvider: () => require('./gemini').toggleAnswerProvider(),
-        speakAnswer: () => require('./speech').replay(),
     };
     for (const [action, callback] of Object.entries(appActions)) {
         try {

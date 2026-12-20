@@ -147,7 +147,6 @@ export class HelpView extends LocalizedElement {
             cancelAnswer: isMac ? 'Cmd+Shift+X' : 'Ctrl+Shift+X',
             restartApplication: isMac ? 'Cmd+Alt+R' : 'Ctrl+Alt+R',
             switchAnswerProvider: isMac ? 'Cmd+Shift+D' : 'Ctrl+Shift+D',
-            speakAnswer: isMac ? 'Cmd+Shift+S' : 'Ctrl+Shift+S',
         };
     }
 
@@ -179,7 +178,6 @@ export class HelpView extends LocalizedElement {
             [this.t('提交长题全部截图'), this.keybinds.submitQuestionScreenshots],
             [this.t('中断当前回答'), this.keybinds.cancelAnswer],
             [this.t('切换回答 API（DeepSeek / Claude）'), this.keybinds.switchAnswerProvider],
-            [this.t('重播英文回答'), this.keybinds.speakAnswer],
             [this.t('当前会话历史'), this.keybinds.toggleSessionHistory],
             [this.t('回到最新并自动跟随'), this.keybinds.resumeLatest],
             [this.t('输入记录向上翻页'), this.keybinds.scrollInputsUp],

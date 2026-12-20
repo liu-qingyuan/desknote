@@ -143,7 +143,6 @@ const chinese = {
     跟随题目语言: '跟随题目语言',
     '代码跟随（笔试）': '代码跟随（笔试）',
     英文面试模式: '英文面试模式',
-    重播英文回答: '重播英文回答',
     不用麦克风: '不用麦克风',
     隐藏我自己的转写: '隐藏我自己的转写',
     '按声音来源标记，不是声纹识人；同一麦克风录到两个人时无法自动区分。自测请选麦克风，双方通话建议戴耳机。':
@@ -341,7 +340,6 @@ const english = {
     界面模式: 'Interface mode',
     '代码跟随（笔试）': 'Code follow (written test)',
     英文面试模式: 'English interview mode',
-    重播英文回答: 'Replay English answer',
     不用麦克风: 'Do not use microphone',
     隐藏我自己的转写: 'Hide my own transcript',
     简洁模式: 'Simple mode',
