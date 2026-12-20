@@ -1,0 +1,619 @@
+:root {
+    /* 令牌与电脑端同名同义,值由桌面推来经 /theme.css 落进来。这里只是页面打开那一刻的兜底,取电脑端默认
+       主题 gruvbox 的解析结果——配色与桌面几乎一致,配对页在令牌到达前就已经长成电脑端的样。
+       两类例外:/theme.css 不含字体与圆角(它们不是颜色令牌),也没有 danger/success——这些在下面直接定死。 */
+    --bg-app: #1d2021;
+    --bg-surface: #272a2b;
+    --bg-elevated: #333637;
+    --bg-hover: #393c3d;
+    --text-primary: #ebdbb2;
+    --text-secondary: #a89984;
+    --text-muted: #665c54;
+    --border: #3c3836;
+    --border-strong: #fe8019;
+    --accent: #fe8019;
+    --accent-hover: #fabd2f;
+    --link-color: #fe8019;
+    --btn-primary-text: #1d2021;
+    --danger: #ef4444;
+    --success: #22c55e;
+
+    --font: 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+    --radius-sm: 4px;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+
+    /* 问题和回答各有一个字号:提问通常要能在余光里扫过,回答要能读,两者诉求不同。设置页把它们写成显式
+       px,这里只是首屏默认值。 */
+    --q-font-size: 17px;
+    --a-font-size: 17px;
+}
+
+* {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* 两屏都靠 hidden 属性切换,而 .pairing/.stage 的 display:flex 会盖掉 UA 的 [hidden]{display:none},
+   于是两屏同时铺满叠在一起、下面的输入框点不到。用 !important 把 hidden 的语义夺回来。 */
+[hidden] {
+    display: none !important;
+}
+
+html,
+body {
+    margin: 0;
+    height: 100%;
+    background: var(--bg-app);
+    color: var(--text-primary);
+    font-family: var(--font);
+    overscroll-behavior: none;
+}
+
+.screen {
+    position: fixed;
+    inset: 0;
+}
+
+/* ---------- pairing ---------- */
+
+.pairing {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+}
+
+.pair-card {
+    width: 100%;
+    max-width: 360px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    text-align: center;
+}
+
+.pair-card h1 {
+    font-size: 20px;
+    font-weight: 600;
+    margin: 0;
+}
+
+.hint {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--text-secondary);
+}
+
+.code-input {
+    width: 100%;
+    padding: 14px;
+    font-size: 30px;
+    letter-spacing: 0.4em;
+    text-align: center;
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+    color: var(--text-primary);
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    outline: none;
+}
+
+.code-input:focus {
+    border-color: var(--accent);
+}
+
+.primary {
+    padding: 15px;
+    font-size: 17px;
+    font-weight: 600;
+    color: var(--btn-primary-text);
+    background: var(--accent);
+    border: none;
+    border-radius: var(--radius-lg);
+    cursor: pointer;
+}
+
+.primary:disabled {
+    opacity: 0.5;
+}
+
+.error {
+    margin: 0;
+    font-size: 14px;
+    color: var(--danger);
+}
+
+/* ---------- stage ---------- */
+
+.stage {
+    display: flex;
+    flex-direction: column;
+}
+
+/* 正文占满,左侧导航浮在它上面(悬浮)。min-height:0 是让 .feed 能在 flex 里正常滚动而不是把整列撑开。 */
+.stage-body {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+}
+
+/* 一竖排短横线,每份回答一条,悬浮在正文左侧、垂直居中。高度由 JS 按「屏幕高 1/3」封顶后写进来,
+   再用 space-between 把间距铺满:条数少时就是那段固定间距,条数多到超上限时被压缩到刚好 1/3。 */
+.nav {
+    position: absolute;
+    left: 3px;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 2;
+    width: 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0;
+    overflow: hidden;
+}
+
+.nav-dash {
+    flex: none;
+    width: 14px;
+    height: 3px;
+    padding: 0;
+    border: none;
+    border-radius: 2px;
+    background: var(--text-muted);
+    cursor: pointer;
+    transition:
+        background 0.15s,
+        width 0.15s;
+}
+
+.nav-dash:hover {
+    background: var(--text-secondary);
+}
+
+.nav-dash.active {
+    width: 18px;
+    background: var(--accent);
+}
+
+.topbar {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 9px;
+    padding: calc(env(safe-area-inset-top) + 7px) 12px 7px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-elevated);
+}
+
+/* 「已连接/重连中」和刷新/暂停/结束编成一组,靠左;精要/详细/兼有滑块和设置编成一组,靠右。 */
+.topbar-left {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+/* 笔试页没有精要和详细两档可分,三档滑块整组收起;清空上下文在笔试里是无效动作(桌面端也不显示它),
+   一并收起来,免得手机上点了只清掉本地而桌面还留着回答。 */
+.stage.written-mode .modes,
+.stage.written-mode #refreshBtn {
+    display: none;
+}
+
+.conn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    color: var(--text-secondary);
+}
+
+.conn::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--text-muted);
+}
+
+.conn.online::before {
+    background: var(--success);
+}
+
+.conn.offline::before {
+    background: var(--danger);
+}
+
+.modes {
+    display: flex;
+    gap: 5px;
+    padding: 2px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+}
+
+.mode {
+    padding: 4px 10px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    background: none;
+    border: none;
+    border-radius: 999px;
+    cursor: pointer;
+}
+
+.mode.active {
+    color: var(--btn-primary-text);
+    background: var(--accent);
+}
+
+/* 右上角三条横线。用三个 span 画线而不是字符,免得依赖字体里有没有 ☰。 */
+.icon-btn {
+    flex: none;
+    width: 26px;
+    height: 26px;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 0;
+    color: var(--text-secondary);
+    background: none;
+    border: none;
+    cursor: pointer;
+}
+
+.icon-btn span {
+    display: block;
+    width: 14px;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--text-secondary);
+}
+
+.icon-btn.back svg {
+    width: 20px;
+    height: 20px;
+}
+
+/* 结束会话那颗图标键用危险色,和旁边同形的刷新/暂停区分开——它是整排里唯一会终止会话的动作。 */
+.icon-btn.danger {
+    color: var(--danger);
+}
+
+#endBtn svg {
+    width: 15px;
+    height: 15px;
+}
+
+/* 暂停/继续共用一颗按钮:默认露出暂停图标,加上 .paused 换成播放图标。 */
+#pauseBtn svg {
+    width: 16px;
+    height: 16px;
+}
+
+#pauseBtn .icon-play {
+    display: none;
+}
+
+#pauseBtn.paused .icon-pause {
+    display: none;
+}
+
+#pauseBtn.paused .icon-play {
+    display: block;
+}
+
+
+/* ---------- settings ---------- */
+
+.settings {
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-app);
+}
+
+.settings-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.settings-body {
+    padding: 20px 16px;
+}
+
+.setting-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 12px;
+    font-size: 15px;
+    color: var(--text-primary);
+}
+
+.setting-value {
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+}
+
+.range {
+    width: 100%;
+    accent-color: var(--accent);
+}
+
+/* 样例随各自字号变,顺带预览了问题/回答的实际观感(颜色、字重),不只是大小。 */
+.sample {
+    margin: 12px 0 26px;
+    line-height: 1.5;
+    color: var(--text-secondary);
+}
+
+.question-sample {
+    font-size: var(--q-font-size);
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.answer-sample {
+    font-size: var(--a-font-size);
+    color: var(--text-primary);
+}
+
+.feed {
+    flex: 1;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    position: relative;
+    /* 左边留出悬浮导航的地界,正文不会跑到横线底下;底边留出一整条底栏的高度,滚到底时最后一行正好停在
+       悬浮按钮上方,不会被它们压住。 */
+    padding: 18px 16px calc(env(safe-area-inset-bottom) + 64px) 28px;
+    scrollbar-width: thin;
+}
+
+/* ---------- 双栏(平板) ---------- */
+
+/* 开了「精要和详细同时显示」时,单栏 #feed 让位给这里:左精要、右详细,中间是可拖的抓手。 */
+.live-split {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+}
+
+/* 左栏吃掉剩余宽度,右栏定宽(比例由 JS 写内联 width 进来);两栏都能压到 0 以下不溢出。 */
+.live-split #feedBrief {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.live-split #feedDetail {
+    flex: none;
+    box-sizing: border-box;
+    width: 38%;
+    min-width: 0;
+    /* 右栏不摆导航,左边不留那 28px 的地界。 */
+    padding-left: 16px;
+}
+
+/* 抓手:6px 命中区,可见的线画在正中那条 2px 里;按下捕获指针,拖出这 6px 也还在拖。 */
+.split-handle {
+    flex: none;
+    width: 6px;
+    cursor: col-resize;
+    position: relative;
+    touch-action: none;
+}
+
+.split-handle::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 2px;
+    width: 2px;
+    border-radius: 1px;
+    background: var(--border);
+    transition: background 0.15s;
+}
+
+.split-handle:hover::before,
+.split-handle.dragging::before {
+    background: var(--accent);
+}
+
+.turn {
+    padding-bottom: 28px;
+    margin-bottom: 28px;
+    border-bottom: 1px solid var(--border);
+}
+
+.turn:last-child {
+    border-bottom: none;
+}
+
+/* 笔试只显示回答:问题行整行不出现,回答之间的分隔线用更醒目的 --border-strong,和桌面笔试一致。 */
+.stage.written-mode .question {
+    display: none;
+}
+
+.stage.written-mode .turn {
+    border-bottom-color: var(--border-strong);
+}
+
+.question {
+    margin: 0 0 10px;
+    font-size: var(--q-font-size);
+    line-height: 1.5;
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.question .tag {
+    color: var(--text-muted);
+    font-weight: 500;
+    margin-right: 6px;
+}
+
+.answer {
+    font-size: var(--a-font-size);
+    line-height: 1.55;
+    color: var(--text-primary);
+    word-break: break-word;
+    user-select: text;
+}
+
+.answer > *:first-child {
+    margin-top: 0;
+}
+
+.answer > *:last-child {
+    margin-bottom: 0;
+}
+
+.answer p,
+.answer ul,
+.answer ol,
+.answer pre,
+.answer blockquote,
+.answer h1,
+.answer h2,
+.answer h3,
+.answer h4 {
+    margin: 0 0 0.6em;
+}
+
+.answer code {
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+    font-size: 0.9em;
+    background: var(--bg-elevated);
+    padding: 0.1em 0.3em;
+    border-radius: var(--radius-sm);
+}
+
+.answer pre {
+    overflow-x: auto;
+    padding: 12px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+}
+
+.answer pre code {
+    background: none;
+    padding: 0;
+}
+
+.answer a {
+    color: var(--link-color);
+}
+
+.answer ul,
+.answer ol {
+    padding-left: 1.3em;
+}
+
+.cursor::after {
+    content: '▎';
+    color: var(--accent);
+    animation: blink 1s steps(1) infinite;
+}
+
+@keyframes blink {
+    50% {
+        opacity: 0;
+    }
+}
+
+.empty {
+    color: var(--text-muted);
+    font-size: 16px;
+    text-align: center;
+    margin-top: 30vh;
+}
+
+/* 底栏改成浮在正文上的透明层:整条 absolute 脱离文档流,不再占掉一行,正文得以铺到屏幕最底。空处让指针
+   穿过去(仍能滚动、点正文),只有按钮本身接收点击——所以它不会「挡住后面的字」。 */
+.controlbar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 3;
+    pointer-events: none;
+}
+
+/* 向下箭头靠左、截图靠右,space-between 把两者撑到两端;下边距与右边距同为 16px,截图键因此离底离右一样远。 */
+.control-items {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 8px;
+    padding: 6px 16px calc(env(safe-area-inset-bottom) + 16px);
+}
+
+/* 笔试时右侧是两颗按钮(进缓存、并发送),并排放在原来截图键的位置。 */
+.control-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+/* 手机上两颗带字按钮要挤进一行:收一点内边距和字号,窄屏也不至于把左边箭头挤出去。 */
+.stage.written-mode .control-btn {
+    padding: 7px 10px;
+    font-size: 12px;
+}
+
+.stage.written-mode .control-btn svg {
+    width: 14px;
+    height: 14px;
+}
+
+/* 底栏透明后,按钮若还用 --bg-app 就和页面底色糊在一起,改用 --bg-elevated 让它留出可见的浅色块。 */
+.control-btn {
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px;
+    font-size: 13px;
+    color: var(--text-primary);
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+}
+
+.control-btn:active {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+/* 只放一个图标的按钮(向下箭头):不留文字位,做成小方块。 */
+.control-btn.icon-only {
+    padding: 8px;
+}
+
+.control-btn.icon-only svg {
+    width: 18px;
+    height: 18px;
+}
+
+/* 已经在最底端时箭头没什么可做,淡下去当提示;仍可点,点了也还是贴底。 */
+.control-btn.at-bottom {
+    opacity: 0.35;
+}
