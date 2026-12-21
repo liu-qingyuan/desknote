@@ -776,9 +776,13 @@ export class DesknoteApp extends LocalizedElement {
             return;
         }
         if (!draft) {
-            // 新的一题开始回答：总是跳到这条新回答并恢复跟随。之前往上滚动阅读长回答会关掉跟随，
-            // 不在这里恢复的话，新回答只会排在后面，要手动 ⌘] 才看得到。
-            this._followLatest = true;
+            // 新的一题开始回答。
+            // 笔试：新回答总是跳到最新并恢复跟随（截图完就要看新答案）。
+            // 面试：只有本来就在最新一页（或还没有回答）时才自动跳；用户手动翻到旧回答 /
+            // 往上翻看旧内容时不抢他的位置——新回答仍追加在后面，翻到最后一页就能看到。
+            const written = this._activeInputMode === 'screenshots_only' || context?.source === 'image';
+            const onLatestPage = this.responses.length === 0 || this.currentResponseIndex === this.responses.length - 1;
+            if (written || onLatestPage) this._followLatest = true;
             this._pendingResponseContext = context;
             this.addNewResponse(text);
             this._subscriptionDraft = { id, index: this.responses.length - 1, answering: phase !== 'reasoning' };
