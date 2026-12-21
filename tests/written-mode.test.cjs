@@ -37,7 +37,7 @@ test('mode policy retains interview input; default and custom prompts stay indep
     );
     assert.notEqual(p.getPurposePrompt({ sessionPurpose: 'written' }), p.getPurposePrompt({ sessionPurpose: 'interview' }));
     assert.match(p.getPurposePrompt({ sessionPurpose: 'written' }), /多张截图/);
-    assert.match(p.getPurposePrompt({ sessionPurpose: 'interview' }), /口述/);
+    assert.match(p.getPurposePrompt({ sessionPurpose: 'interview' }), /简洁口语化/);
     const options = { interviewPrompt: 'INTERVIEW_CUSTOM', writtenPrompt: 'WRITTEN_CUSTOM' };
     assert.equal(p.getPurposePrompt({ ...options, sessionPurpose: 'written' }), 'WRITTEN_CUSTOM');
     assert.equal(p.getPurposePrompt({ ...options, sessionPurpose: 'interview' }), 'INTERVIEW_CUSTOM');

@@ -486,6 +486,7 @@ export class AssistantView extends LocalizedElement {
         const tagsToSkip = ['PRE'];
 
         function wrap(node) {
+            if (node.nodeType === Node.ELEMENT_NODE && (node.classList?.contains('katex') || tagsToSkip.includes(node.tagName))) return;
             if (node.nodeType === Node.TEXT_NODE && node.textContent.trim() && !tagsToSkip.includes(node.parentNode.tagName)) {
                 const words = node.textContent.split(/(\s+)/);
                 const frag = document.createDocumentFragment();

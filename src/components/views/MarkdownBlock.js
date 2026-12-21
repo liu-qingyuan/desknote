@@ -250,13 +250,52 @@ export async function copyCodeFromClick(event) {
     setTimeout(() => (button.textContent = '复制'), 1500);
 }
 
+// 把 markdown 里的 LaTeX 公式（$...$ / $$...$$ / \(...\) / \[...\]）先换成占位符，避免 marked 破坏公式；
+// 代码块与行内代码里的 $ 不动。HTML 生成后再用 KaTeX 渲染回占位符的位置。
+export function extractMath(markdown) {
+    const formulas = [];
+    const store = (tex, display) => {
+        formulas.push({ tex: tex.trim(), display });
+        return `ZZQMATH${formulas.length - 1}ENDZZQ`;
+    };
+    const segments = String(markdown ?? '').split(/(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]*`)/);
+    const text = segments
+        .map((segment, index) => {
+            if (index % 2 === 1) return segment;
+            return segment
+                .replace(/\$\$([\s\S]+?)\$\$/g, (_, tex) => store(tex, true))
+                .replace(/\\\[([\s\S]+?)\\\]/g, (_, tex) => store(tex, true))
+                .replace(/\\\(([\s\S]+?)\\\)/g, (_, tex) => store(tex, false))
+                .replace(/\$([^\s$](?:[^\n$]*?[^\s$])?)\$/g, (_, tex) => store(tex, false));
+        })
+        .join('');
+    return { text, formulas };
+}
+
+export function restoreMath(html, formulas) {
+    return html.replace(/ZZQMATH(\d+)ENDZZQ/g, (match, index) => {
+        const formula = formulas[Number(index)];
+        if (!formula) return '';
+        if (typeof window !== 'undefined' && window.katex) {
+            try {
+                return window.katex.renderToString(formula.tex, { displayMode: formula.display, throwOnError: false });
+            } catch {
+                // fall through to the raw formula text
+            }
+        }
+        return escapeHtml(formula.display ? '$$' + formula.tex + '$$' : '$' + formula.tex + '$');
+    });
+}
+
 export function renderMarkdown(content) {
     if (typeof window !== 'undefined' && window.marked) {
         try {
             const renderer = new window.marked.Renderer();
             renderer.image = (_href, _title, alt) => escapeHtml(String(alt || ''));
             renderer.code = code => renderCodeBlock(code);
-            return window.marked.parse(String(content || ''), { breaks: true, gfm: true, sanitize: true, silent: true, renderer });
+            const { text, formulas } = extractMath(content);
+            const html = window.marked.parse(text, { breaks: true, gfm: true, sanitize: true, silent: true, renderer });
+            return restoreMath(html, formulas);
         } catch (error) {
             console.warn('Error parsing markdown:', error);
         }
