@@ -778,11 +778,10 @@ export class DesknoteApp extends LocalizedElement {
         if (!draft) {
             // 新的一题开始回答。
             // 笔试：新回答总是跳到最新并恢复跟随（截图完就要看新答案）。
-            // 面试：只有本来就在最新一页（或还没有回答）时才自动跳；用户手动翻到旧回答 /
-            // 往上翻看旧内容时不抢他的位置——新回答仍追加在后面，翻到最后一页就能看到。
+            // 面试：不自动翻页，只手动——保持用户当前看到的那一页（第一次还没有回答时
+            // currentResponseIndex === -1 会落到下标 0）；新回答追加在后面，想看得自己翻过去。
             const written = this._activeInputMode === 'screenshots_only' || context?.source === 'image';
-            const onLatestPage = this.responses.length === 0 || this.currentResponseIndex === this.responses.length - 1;
-            if (written || onLatestPage) this._followLatest = true;
+            this._followLatest = written;
             this._pendingResponseContext = context;
             this.addNewResponse(text);
             this._subscriptionDraft = { id, index: this.responses.length - 1, answering: phase !== 'reasoning' };

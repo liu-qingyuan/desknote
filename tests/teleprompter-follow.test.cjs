@@ -12,8 +12,7 @@ const desknoteApp = read('src/components/app/DesknoteApp.js');
 
 test('desktop jumps to a new answer only in written mode or while the reader is on the latest page', () => {
     assert.match(desknoteApp, /const written = this\._activeInputMode === 'screenshots_only' \|\| context\?\.source === 'image';/);
-    assert.match(desknoteApp, /const onLatestPage = this\.responses\.length === 0 \|\| this\.currentResponseIndex === this\.responses\.length - 1;/);
-    assert.match(desknoteApp, /if \(written \|\| onLatestPage\) this\._followLatest = true;/);
+    assert.match(desknoteApp, /this\._followLatest = written;/);
     assert.match(
         desknoteApp,
         /if \(this\._followLatest \|\| this\.currentResponseIndex === -1\) \{\s*this\.currentResponseIndex = this\.responses\.length - 1;/
@@ -54,7 +53,8 @@ test('updateBlock re-enables following only when told the turn is new', () => {
     assert.equal(context.state.following, false);
     assert.equal(anchored, 0);
 
-    // Interview mode: a new turn does not pull a reader who scrolled up back to the newest answer.
+    // Interview mode: a new turn never pulls the reader to the newest answer — not even when they were following.
+    context.state.following = true;
     context.updateBlock('detail', { id: '2' }, true);
     assert.equal(context.state.following, false);
     assert.equal(anchored, 0);
@@ -96,7 +96,7 @@ test('desktop: interview answer arriving while the reader paged to an older answ
     assert.equal(view._followLatest, false);
 });
 
-test('desktop: interview answer arriving while the reader is on the latest page jumps to it', () => {
+test('desktop: interview answer arriving while the reader is on the latest page also stays put (manual paging only)', () => {
     const code = desknoteApp;
     const ctx = { setTimeout, clearTimeout, Map, Set };
     vm.runInNewContext('this.View=class{' + code.slice(code.indexOf('    addNewResponse('), code.indexOf('    updateCurrentResponse(')) + '}', ctx);
@@ -116,6 +116,6 @@ test('desktop: interview answer arriving while the reader is on the latest page 
     view.applySubscriptionPhase({ id: 'NEXT', sessionRun: 8, phase: 'waiting', elapsedMs: 0 });
     view.applySubscriptionStream({ id: 'NEXT', sessionRun: 8, phase: 'partial', text: 'answer two', context: { source: 'system' } });
     assert.deepEqual(Array.from(view.responses), ['answer one', 'answer two']);
-    assert.equal(view.currentResponseIndex, 1);
-    assert.equal(view._followLatest, true);
+    assert.equal(view.currentResponseIndex, 0, 'interview mode never auto-flips; reader pages manually');
+    assert.equal(view._followLatest, false);
 });

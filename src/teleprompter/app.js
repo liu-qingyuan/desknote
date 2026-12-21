@@ -958,11 +958,10 @@ function updateBlock(mode, entry, reveal = false) {
     const placeholder = parent.firstElementChild;
     if (placeholder && placeholder.classList.contains('empty')) parent.innerHTML = '';
 
-    // 新一轮答案到达时:笔试总是把跟随拉回来并锛到最新一条(截图后就要看新答案);
-    // 面试只在用户本来就跟随(在最新)时才跟着跳——用户自己往上翻/点旧回答时不抢他的位置。
-    // 后续的流式更新不算新一轮,不会抢走用户往上翻后的位置。
+    // 新一轮答案到达时:笔试把跟随拉回来并锛到最新一条(截图后就要看新答案);
+    // 面试不自动翻页,只手动——新回答追加在下面但不抢位置。后续的流式更新不算新一轮。
     if (reveal) {
-        if (isWritten()) state.following = true;
+        state.following = isWritten();
         state.codeFollowYields = true;
     }
     upsertNode(mode, entry);

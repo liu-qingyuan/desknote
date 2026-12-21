@@ -27,6 +27,7 @@ function app() {
         _responseContexts: [null],
         currentResponseIndex: 0,
         _followLatest: true,
+        _activeInputMode: 'screenshots_only',
         t: text => text,
         requestUpdate() {},
     });
