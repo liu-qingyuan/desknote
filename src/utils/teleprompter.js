@@ -108,6 +108,18 @@ const STATIC_ROUTES = {
     '/marked.min.js': { file: '../assets/marked-4.3.0.min.js', type: 'text/javascript; charset=utf-8' },
 };
 
+// KaTeX 资源:手机页也渲染 LaTeX 公式。css/js 固定路径,fonts 目录里实际存在的文件按精确路径注册
+// (仍是白名单,不接受任意拼接);字体类型按扩展名给 MIME。
+const KATEX_DIR = path.join(__dirname, '..', 'assets', 'katex');
+Object.assign(STATIC_ROUTES, {
+    '/katex/katex.min.js': { file: '../assets/katex/katex.min.js', type: 'text/javascript; charset=utf-8' },
+    '/katex/katex.min.css': { file: '../assets/katex/katex.min.css', type: 'text/css; charset=utf-8' },
+});
+for (const name of fs.readdirSync(path.join(KATEX_DIR, 'fonts'))) {
+    const type = name.endsWith('.woff2') ? 'font/woff2' : name.endsWith('.woff') ? 'font/woff' : 'font/ttf';
+    STATIC_ROUTES['/katex/fonts/' + name] = { file: '../assets/katex/fonts/' + name, type };
+}
+
 let server = null;
 let wss = null;
 let port = null;

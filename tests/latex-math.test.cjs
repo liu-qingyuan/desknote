@@ -81,3 +81,19 @@ test('interview default prompt asks for direct answers and LaTeX formulas, no co
     assert.match(prompt, /\$\.\.\.\$/);
     assert.doesNotMatch(prompt, /需要时再补充解释/);
 });
+
+test('phone page loads KaTeX and renders math in its markdown renderer', () => {
+    const phoneHtml = read('src/teleprompter/index.html');
+    const phoneApp = read('src/teleprompter/app.js');
+    const teleprompter = read('src/utils/teleprompter.js');
+    assert.match(phoneHtml, /<link rel="stylesheet" href="\/katex\/katex\.min\.css" \/>/);
+    assert.match(phoneHtml, /<script src="\/katex\/katex\.min\.js"><\/script>/);
+    assert.match(teleprompter, /'\/katex\/katex\.min\.js': \{ file: '\.\.\/assets\/katex\/katex\.min\.js'/);
+    assert.match(teleprompter, /'\/katex\/katex\.min\.css': \{ file: '\.\.\/assets\/katex\/katex\.min\.css'/);
+    assert.match(teleprompter, /fs\.readdirSync\(path\.join\(KATEX_DIR, 'fonts'\)\)/);
+    assert.match(phoneApp, /function extractMath\(text\)/);
+    assert.match(phoneApp, /function restoreMath\(html, formulas\)/);
+    assert.match(phoneApp, /window\.katex\.renderToString\(formula\.tex/);
+    assert.match(phoneApp, /const math = extractMath\(text\);/);
+    assert.match(phoneApp, /restoreMath\(window\.marked\.parse\(math\.text/);
+});

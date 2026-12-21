@@ -249,6 +249,42 @@ function renderCodeBlock(code) {
     );
 }
 
+// LaTeX 公式先换成占位符再交给 marked(和桌面 MarkdownBlock 同一套规则);代码块/行内代码里的 $ 不动。
+function extractMath(text) {
+    const formulas = [];
+    const store = (tex, display) => {
+        formulas.push({ tex: tex.trim(), display });
+        return 'ZZQMATH' + (formulas.length - 1) + 'ENDZZQ';
+    };
+    const segments = String(text == null ? '' : text).split(/(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]*`)/);
+    const out = segments
+        .map((segment, index) => {
+            if (index % 2 === 1) return segment;
+            return segment
+                .replace(/\$\$([\s\S]+?)\$\$/g, (_, tex) => store(tex, true))
+                .replace(/\\\[([\s\S]+?)\\\]/g, (_, tex) => store(tex, true))
+                .replace(/\\\(([\s\S]+?)\\\)/g, (_, tex) => store(tex, false))
+                .replace(/\$([^\s$](?:[^\n$]*?[^\s$])?)\$/g, (_, tex) => store(tex, false));
+        })
+        .join('');
+    return { text: out, formulas };
+}
+
+function restoreMath(html, formulas) {
+    return html.replace(/ZZQMATH(\d+)ENDZZQ/g, (match, index) => {
+        const formula = formulas[Number(index)];
+        if (!formula) return '';
+        if (window.katex) {
+            try {
+                return window.katex.renderToString(formula.tex, { displayMode: formula.display, throwOnError: false });
+            } catch {
+                // fall through to raw text
+            }
+        }
+        return esc(formula.display ? '$$' + formula.tex + '$$' : '$' + formula.tex + '$');
+    });
+}
+
 function md(text) {
     if (window.marked) {
         try {
@@ -256,7 +292,8 @@ function md(text) {
             renderer.code = code => renderCodeBlock(code);
             // sanitize:true 把裸 HTML 转义、清掉 javascript: 类 URL：回答是模型输出，这里又直接 innerHTML，
             // 不消毒就是一条现成的 XSS 通道；手机页虽无 node 权限，但能窃取配对令牌。silent 抑制废弃警告。
-            return window.marked.parse(text || '', { breaks: true, gfm: true, sanitize: true, silent: true, renderer });
+            const math = extractMath(text);
+            return restoreMath(window.marked.parse(math.text, { breaks: true, gfm: true, sanitize: true, silent: true, renderer }), math.formulas);
         } catch {
             return esc(text);
         }

@@ -39,7 +39,7 @@ test('phone code blocks render line numbers and one dashed guide per indent leve
         /\.answer pre\.code-lines \.guide \{[\s\S]*?repeating-linear-gradient\(to bottom, var\(--border-strong\) 0 2px, transparent 2px 5px\)/
     );
     assert.match(app, /renderer\.code = code => renderCodeBlock\(code\)/);
-    assert.match(app, /marked\.parse\(text \|\| '', \{ breaks: true, gfm: true, sanitize: true, silent: true, renderer \}\)/);
+    assert.match(app, /restoreMath\(window\.marked\.parse\(math\.text, \{ breaks: true, gfm: true, sanitize: true, silent: true, renderer \}\), math\.formulas\)/);
 });
 
 test('phone code text stays identical so copying keeps indentation and tabs', () => {
